@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import type { Building, Vec2 } from '../cityData';
-import { TriBuffer, walls } from '../buildCity';
-import { facadeMaterial } from '../facade';
+import { HiddenHouses, facadeMaterial } from '../facade';
+import { HouseBuffer } from '../style/houses';
+import { layoutRing } from '../style/facadeLayout';
+import type { BuildingIndex } from '../placement';
 import { obb, pyramid, zsolnayTexture, signTexture } from './common';
 
 // Központi Vásárcsarnok: red-brown brick with stone trim, a tall gabled roof of glazed
 // Zsolnay tiles in a diamond pattern, and the Fővám tér gable with its arched portal
 // and two corner towers. Simplified, but recognisable from across the square.
 
-const BRICK = 0x9a4a33;
+const BRICK = 0xb2553c;
 const STONE = 0xd8cdb4;
 const WALL_H = 16;
 const RIDGE_H = 31;
@@ -16,14 +18,13 @@ const RIDGE_H = 31;
 export interface Collider { x: number; z: number; w: number; d: number; rot: number; }
 export interface HallInfo { group: THREE.Group; door: { x: number; z: number; facing: number }; colliders: Collider[]; }
 
-export function buildMarketHall(b: Building, mainEdge: [Vec2, Vec2]): HallInfo {
+export function buildMarketHall(b: Building, mainEdge: [Vec2, Vec2], index: BuildingIndex): HallInfo {
   const group = new THREE.Group();
   group.name = 'Központi Vásárcsarnok';
   // Brick walls with arched windows from the facade shader.
-  const buf = new TriBuffer();
-  buf.style = [0.3, 3];
-  walls(buf, b.outer, false, WALL_H, new THREE.Color(BRICK), true);
-  const wallMesh = new THREE.Mesh(buf.geometry(true), facadeMaterial());
+  const buf = new HouseBuffer(), brick = new THREE.Color(BRICK);
+  for (const w of layoutRing({ ...b, h: WALL_H }, b.outer, false, { seed: 0.3, kind: 4, wall: brick, ground: 'arch', groundColor: brick, roof: brick }, index, [])) { buf.wall(w, -1); buf.cornice(w, -1); }
+  const wallMesh = new THREE.Mesh(buf.geometry(), facadeMaterial(new HiddenHouses(1)));
   wallMesh.castShadow = wallMesh.receiveShadow = true;
   group.add(wallMesh);
 

@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import type { CityData } from '../world/cityData';
 import { pointInPolygon } from '../world/collision';
 import { merge } from '../world/items/models';
+import { CAR_PAINT, carGeometry } from '../world/style/cars';
+import { paintedMaterial } from '../world/style/surface';
 import { hourIn, hourOf } from '../state/time';
 import { TRAFFIC } from '../state/balance';
+import { groundY } from '../world/style/roadField';
 
 // Moving cars on the OSM roads. Drive on the right at ~8 m/s, slow down at junctions,
 // keep their distance, honk and brake for a player standing in the road ahead, and
@@ -22,30 +25,6 @@ interface Car {
 const MAX = 32;
 const SPAWN_MIN = 70, SPAWN_MAX = 190, DESPAWN = 240;
 const NO_CARS = new Set(['pedestrian', 'service', 'footway', 'path', 'cycleway', 'steps', 'track']);
-const COLORS = [0xe8e8e8, 0x1b1b1b, 0x8a8f96, 0x3d4a66, 0x8a2f2f, 0x2f5a4a, 0xc9c2b4, 0x274060, 0x5a5a5a, 0xb33a2e];
-
-export function carGeometry() {
-  const p: THREE.BufferGeometry[] = [];
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: number) => {
-    const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-    const col = new THREE.Color(c);
-    const n = g.attributes.position.count;
-    const arr = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) arr.set([col.r, col.g, col.b], i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    p.push(g);
-  };
-  // White body parts take the instance colour; dark parts stay dark (multiplied).
-  box(1.75, 0.6, 4.2, 0, 0.55, 0, 0xffffff);
-  box(1.6, 0.55, 2.2, 0, 1.12, 0.25, 0xffffff);
-  box(1.62, 0.45, 2.0, 0, 1.12, 0.25, 0x222a33); // windows band
-  for (const [x, z] of [[-0.82, -1.35], [0.82, -1.35], [-0.82, 1.35], [0.82, 1.35]]) box(0.22, 0.62, 0.62, x, 0.31, z, 0x161616);
-  box(1.8, 0.18, 0.12, 0, 0.42, -2.12, 0x3a3a3a); // bumpers
-  box(1.8, 0.18, 0.12, 0, 0.42, 2.12, 0x3a3a3a);
-  box(0.4, 0.12, 0.05, -0.6, 0.62, 2.11, 0xa01818); // tail lights
-  box(0.4, 0.12, 0.05, 0.6, 0.62, 2.11, 0xa01818);
-  return merge(p);
-}
 
 export class Traffic {
   readonly group = new THREE.Group();
@@ -86,21 +65,21 @@ export class Traffic {
         this.nodes[b].edges.push(e);
       }
     }
-    this.body = new THREE.InstancedMesh(carGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), MAX);
+    this.body = new THREE.InstancedMesh(carGeometry('hatch'), paintedMaterial, MAX);
     this.body.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
     this.body.count = 0;
-    this.body.castShadow = true;
+    this.body.castShadow = this.body.receiveShadow = true;
     this.body.frustumCulled = false;
     // Headlights: two bright quads at the front, on at night.
     const hl = new THREE.BufferGeometry();
-    const quads = [new THREE.PlaneGeometry(0.35, 0.16).rotateY(Math.PI).translate(-0.6, 0.62, -2.13), new THREE.PlaneGeometry(0.35, 0.16).rotateY(Math.PI).translate(0.6, 0.62, -2.13)];
+    const quads = [new THREE.PlaneGeometry(0.26, 0.09).rotateY(Math.PI).translate(-0.62, 0.665, -2.1), new THREE.PlaneGeometry(0.26, 0.09).rotateY(Math.PI).translate(0.62, 0.665, -2.1)];
     hl.copy(merge(quads.map((q) => { q.deleteAttribute('uv'); return q; })));
     this.lightMat = new THREE.MeshBasicMaterial({ color: 0x8a8a80 });
     this.lights = new THREE.InstancedMesh(hl, this.lightMat, MAX);
     this.lights.count = 0;
     this.lights.frustumCulled = false;
     // Roof sign on taxis.
-    this.signs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.18, 0.25).translate(0, 1.48, 0.3), new THREE.MeshLambertMaterial({ color: 0xf2e8a0, emissive: 0x403a10 }), MAX);
+    this.signs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.18, 0.25).translate(0, 1.54, 0.3), new THREE.MeshLambertMaterial({ color: 0xf2e8a0, emissive: 0x403a10 }), MAX);
     this.signs.count = 0;
     this.signs.frustumCulled = false;
     this.group.add(this.body, this.lights, this.signs);
@@ -146,7 +125,7 @@ export class Traffic {
     const t = Math.random() * E.len;
     if (this.cars.some((c) => c.edge === e && Math.abs(c.t - t) < 10)) return;
     const taxi = Math.random() < 0.18;
-    const c: Car = { edge: e, from, t, speed: TRAFFIC.speed, x: 0, z: 0, heading: 0, color: taxi ? 0xf2c418 : COLORS[Math.floor(Math.random() * COLORS.length)], taxi, honkCd: 0, hold: 0 };
+    const c: Car = { edge: e, from, t, speed: TRAFFIC.speed, x: 0, z: 0, heading: 0, color: taxi ? 0xf2c418 : CAR_PAINT[Math.floor(Math.random() * CAR_PAINT.length)], taxi, honkCd: 0, hold: 0 };
     this.place(c);
     const A = this.nodes[from], B = this.nodes[this.other(e, from)];
     c.heading = Math.atan2(-(B.x - A.x), -(B.z - A.z));
@@ -247,7 +226,7 @@ export class Traffic {
     const col = new THREE.Color();
     let s = 0;
     this.cars.forEach((c, i) => {
-      this.m.makeRotationY(c.heading).setPosition(c.x, 0, c.z);
+      this.m.makeRotationY(c.heading).setPosition(c.x, groundY(c.x, c.z), c.z);
       this.body.setMatrixAt(i, this.m);
       this.body.setColorAt(i, col.setHex(c.color));
       this.lights.setMatrixAt(i, this.m);
@@ -257,6 +236,7 @@ export class Traffic {
     this.signs.count = s;
     this.body.instanceMatrix.needsUpdate = this.lights.instanceMatrix.needsUpdate = this.signs.instanceMatrix.needsUpdate = true;
     if (this.body.instanceColor) this.body.instanceColor.needsUpdate = true;
-    this.lightMat.color.setRGB(0.55 + night * 0.45, 0.55 + night * 0.45, 0.5 + night * 0.4);
+    this.lights.visible = night > 0.05;
+    this.lightMat.color.setRGB(1 + night, 0.95 + night, 0.8 + night * 0.8);
   }
 }

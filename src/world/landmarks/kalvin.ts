@@ -4,6 +4,7 @@ import type { Placement } from '../placement';
 import { pointInPolygon } from '../collision';
 import { colored, obb } from './common';
 import { merge } from '../items/models';
+import { cutAtKerb } from '../style/ground';
 
 // Kálvin tér from Alex's photos (reference/kalvin-ter/): zigzag slab paving, dozens of
 // white terrazzo stone balls, raised granite planting beds and round tree tubs, bike
@@ -69,7 +70,7 @@ export function buildKalvin(city: CityData, place: Placement): Kalvin {
     for (let i = 0; i < pos.count; i++) { uv[i * 2] = pos.getX(i) / 2; uv[i * 2 + 1] = pos.getZ(i) / 2; }
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.translate(0, 0.03, 0);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: pave, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }));
+    const mesh = new THREE.Mesh(geo, cutAtKerb(new THREE.MeshLambertMaterial({ map: pave, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })));
     mesh.receiveShadow = true;
     group.add(mesh);
   }

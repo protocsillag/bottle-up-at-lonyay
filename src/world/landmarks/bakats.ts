@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cutAtKerb } from '../style/ground';
 import type { CityData, Vec2 } from '../cityData';
 import type { Placement } from '../placement';
 import { pointInPolygon } from '../collision';
@@ -170,12 +171,12 @@ export function buildBakats(city: CityData, place: Placement): Bakats {
       }
       g.fillStyle = '#d8d0c0'; g.beginPath(); g.arc(256, 256, 18, 0, Math.PI * 2); g.fill();
     });
-    const plaza = new THREE.Mesh(new THREE.CircleGeometry(R, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: pave, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }));
+    const plaza = new THREE.Mesh(new THREE.CircleGeometry(R, 40).rotateX(-Math.PI / 2), cutAtKerb(new THREE.MeshLambertMaterial({ map: pave, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 })));
     plaza.position.set(cx, 0.045, cz);
     plaza.receiveShadow = true;
     group.add(plaza);
     // Pale curving paths from the plaza out to the corners of the square.
-    const pathMat = new THREE.MeshLambertMaterial({ color: 0xd8d2c4, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 });
+    const pathMat = cutAtKerb(new THREE.MeshLambertMaterial({ color: 0xe0d6c0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 }));
     for (const [x, z] of ring) {
       const len = Math.hypot(x - cx, z - cz);
       const ux = (x - cx) / len, uz = (z - cz) / len;

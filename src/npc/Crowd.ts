@@ -8,6 +8,7 @@ import { cosmetic, randomColors } from './looks';
 import { CharacterModel, type CharacterColors, type CharacterOptions } from '../player/CharacterModel';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { pointInPolygon } from '../world/collision';
+import { groundY } from '../world/style/roadField';
 
 // Pedestrians: each one is a low-detail CharacterModel (one draw call, built when they come into
 // view). Walkers follow the road graph on the pavement; bar crowds stand on Ráday utca at night,
@@ -355,7 +356,7 @@ export class Crowd {
         this.build(n);
       }
       const model = n.model!;
-      model.root.position.set(n.x, 0, n.z);
+      model.root.position.set(n.x, groundY(n.x, n.z), n.z);
       model.root.rotation.y = n.heading;
       model.shadows = Math.hypot(n.x - px, n.z - pz) < 45;
       const moving = n.mode === 'walk' ? Math.min(1, n.speed / 1.2) : 0;

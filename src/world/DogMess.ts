@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Placement } from './placement';
 import type { GameState } from '../state/GameState';
 import { DOG } from '../state/balance';
+import { groundY } from './style/roadField';
 
 // Dog mess on the pavement: a few fixed piles per run plus whatever the dog walkers'
 // dogs leave. Stepping in one slows you to 70% for a real minute and leaves brown
@@ -94,10 +95,10 @@ export class DogMess {
   private rebuild() {
     this.dirty = false;
     const m = new THREE.Matrix4();
-    this.piles.forEach((p, i) => this.pileMesh.setMatrixAt(i, m.makeRotationY(p.y).setPosition(p.x, 0, p.z)));
+    this.piles.forEach((p, i) => this.pileMesh.setMatrixAt(i, m.makeRotationY(p.y).setPosition(p.x, groundY(p.x, p.z), p.z)));
     this.pileMesh.count = this.piles.length;
     this.pileMesh.instanceMatrix.needsUpdate = true;
-    this.prints.forEach((p, i) => this.printMesh.setMatrixAt(i, m.makeRotationY(p.a).setPosition(p.x, 0.07, p.z)));
+    this.prints.forEach((p, i) => this.printMesh.setMatrixAt(i, m.makeRotationY(p.a).setPosition(p.x, 0.02 + groundY(p.x, p.z), p.z)));
     this.printMesh.count = this.prints.length;
     this.printMesh.instanceMatrix.needsUpdate = true;
   }

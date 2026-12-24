@@ -3,6 +3,7 @@ import type { Placement } from './placement';
 import type { GameState } from '../state/GameState';
 import type { Interactable } from '../player/Interaction';
 import { BIKE } from '../state/balance';
+import { groundY } from './style/roadField';
 
 // Unlocked bikes leaning on railings and lamp posts. F mounts and dismounts; a bike
 // left behind stays where it was dropped.
@@ -75,7 +76,7 @@ export class Bikes {
   }
 
   private place_(b: Bike, lean: number) {
-    b.mesh.position.set(b.x, 0, b.z);
+    b.mesh.position.set(b.x, groundY(b.x, b.z), b.z);
     b.mesh.rotation.set(0, b.heading, 0);
     b.mesh.rotateZ(lean);
   }
@@ -93,7 +94,7 @@ export class Bikes {
   follow(x: number, z: number, heading: number, lean: number) {
     const b = this.current;
     if (!b) return;
-    b.mesh.position.set(x, 0, z);
+    b.mesh.position.set(x, groundY(x, z), z);
     b.mesh.rotation.set(0, heading, 0);
     b.mesh.rotateZ(lean);
   }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cutAtKerb } from '../style/ground';
 import type { Building, CityData, Vec2 } from '../cityData';
 import { BuildingIndex, type Placement, type Spot } from '../placement';
 import { pointInPolygon } from '../collision';
@@ -215,7 +216,7 @@ export function buildRaday(city: CityData, place: Placement, prep: RadayPrep, op
 
   // ---- Paving: beige diagonal tiles wall to wall, a grey block drive strip, steel channels.
   const vertex = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const paveMat = (map: THREE.Texture, off: number) => new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: -off, polygonOffsetUnits: -off * 4 });
+  const paveMat = (map: THREE.Texture, off: number) => cutAtKerb(new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: -off, polygonOffsetUnits: -off * 4 }));
   const beige = beigeTiles(), grey = greyBlocks();
   const steel: THREE.BufferGeometry[] = [];
   for (const r of roads) {
@@ -236,7 +237,7 @@ export function buildRaday(city: CityData, place: Placement, prep: RadayPrep, op
       }
     }
   }
-  const steelMesh = new THREE.Mesh(merge(steel), new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -28 }));
+  const steelMesh = new THREE.Mesh(merge(steel), cutAtKerb(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -28 })));
   steelMesh.receiveShadow = true;
   group.add(steelMesh);
 

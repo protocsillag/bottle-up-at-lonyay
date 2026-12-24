@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RoadGraph } from './RoadGraph';
 import { hourIn, hourOf } from '../state/time';
+import { groundY } from '../world/style/roadField';
 
 // The street sweeper: a small orange truck that drives the roads between 02:00 and
 // 07:00, brushing loose street items away. It starts near the player each night so
@@ -94,7 +95,7 @@ export class Sweeper {
     let diff = want - this.heading;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     this.heading += diff * Math.min(1, dt * 3);
-    this.truck.g.position.set(this.x, 0, this.z);
+    this.truck.g.position.set(this.x, groundY(this.x, this.z), this.z);
     this.truck.g.rotation.y = this.heading;
     this.truck.brushL.rotation.y += dt * 12;
     this.truck.brushR.rotation.y -= dt * 12;

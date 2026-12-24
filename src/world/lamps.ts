@@ -3,6 +3,10 @@ import type { CityData } from './cityData';
 import type { Placement } from './placement';
 import { merge } from './items/models';
 import { pointInPolygon } from './collision';
+import { hash } from './style/facadeLayout';
+import { Mesher, WallPen } from './style/mesher';
+import { PALETTE } from './style/palette';
+import { paintedMaterial } from './style/surface';
 
 // Street lamps along every road (every ~30 m, alternating sides) and lit shop windows
 // from the OSM shop list. Both switch on at dusk. Light pools on the ground are cheap
@@ -99,6 +103,62 @@ function candelabraHeadGeometry() {
   return merge([-1, 1].map((s) => new THREE.CylinderGeometry(0.17, 0.12, 0.34, 8).translate(s * 0.84, 6.1, 0).toNonIndexed()));
 }
 
+export interface ShopWindow { x: number; z: number; /** Turns local +z outward. */ angle: number }
+
+/** Where the OSM shops get a shopfront: the nearest wall within 12 m. */
+export function findShopWindows(city: CityData): ShopWindow[] {
+  const out: ShopWindow[] = [];
+  for (const s of city.shops) {
+    if (!pointInPolygon(s.p[0], s.p[1], city.boundary)) continue;
+    let best: { d: number; w: ShopWindow } | null = null;
+    for (const b of city.buildings) {
+      const [cx, cz] = b.outer[0];
+      if (Math.abs(cx - s.p[0]) > 120 || Math.abs(cz - s.p[1]) > 120) continue;
+      const ring = b.outer;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], c = ring[(i + 1) % ring.length];
+        const dx = c[0] - a[0], dz = c[1] - a[1], len = Math.hypot(dx, dz);
+        if (len < 4) continue;
+        const t = THREE.MathUtils.clamp(((s.p[0] - a[0]) * dx + (s.p[1] - a[1]) * dz) / (len * len), 1.7 / len, 1 - 1.7 / len);
+        const x = a[0] + dx * t, z = a[1] + dz * t, d = Math.hypot(x - s.p[0], z - s.p[1]);
+        if (best && d >= best.d) continue;
+        let nx = dz / len, nz = -dx / len;
+        if (pointInPolygon(x + nx * 0.3, z + nz * 0.3, ring)) { nx = -nx; nz = -nz; }
+        best = { d, w: { x, z, angle: Math.atan2(nx, nz) } };
+      }
+    }
+    // One shopfront per spot, however many shops the map lists there.
+    if (best && best.d <= 12 && !out.some((o) => Math.hypot(o.x - best!.w.x, o.z - best!.w.z) < 3.6)) out.push(best.w);
+  }
+  return out;
+}
+
+/** Painted wooden shopfront with a striped awning, 3.2 m wide, wall plane z = 0. */
+function shopfrontGeometry() {
+  const out = new Mesher(), p = new WallPen(out, [0, 0], 1, 0, 0, 1), W = 1.55, white = new THREE.Color(0xffffff), cream = PALETTE.cream, glass = PALETTE.glass[0];
+  p.box(-W, W, 0, 0.12, 0, 0.24, 'stone', PALETTE.plinth, 0.02);
+  p.box(-W, W, 0.12, 0.62, 0, 0.16, 'paint', white, 0.02);
+  for (const u of [-1.06, 0.06, 0.62]) p.box(u - (u > 0.5 ? 0 : 0.4), u + (u > 0.5 ? 0.78 : 0.42), 0.2, 0.54, 0.16, 0.185, 'paint', new THREE.Color(0.7, 0.7, 0.7), 0.015);
+  p.face(-W, W, 0.62, 2.75, 0.05, 'glass', glass);
+  p.face(0.5, 1.45, 0.14, 2.6, 0.175, 'glass', PALETTE.glass[1]);
+  for (const u of [-W, 0.42, W - 0.1]) p.box(u, u + 0.1, 0.12, 2.75, 0, 0.2, 'paint', white, 0.015);
+  p.box(-0.6, -0.54, 0.62, 2.75, 0, 0.14, 'paint', white, 0.01);
+  p.box(-W, 0.42, 2.18, 2.25, 0, 0.13, 'paint', white, 0.01);
+  p.box(1.3, 1.34, 1.0, 1.35, 0.17, 0.23, 'brass', new THREE.Color('#c49a45'), 0.008);
+  p.box(-W - 0.05, W + 0.05, 2.75, 3.3, 0, 0.22, 'paint', white, 0.02);
+  p.box(-W + 0.15, W - 0.15, 2.86, 3.19, 0.22, 0.235, 'paint', new THREE.Color(1.5, 1.5, 1.5));
+  p.sweep(-W - 0.1, W + 0.1, [[0, 3.3], [0.26, 3.32], [0.32, 3.4], [0.32, 3.45], [0, 3.5]], 'trim', cream);
+  // Awning.
+  const n = 10, y = 2.78, d = 1.25, drop = 0.5;
+  for (let i = 0; i < n; i++) {
+    const a = -W + (2 * W * i) / n, b = a + (2 * W) / n, s = i % 2 ? 'soft' : 'paint', c = i % 2 ? cream : white;
+    p.poly([[a, y, 0.22], [b, y, 0.22], [b, y - drop, d], [a, y - drop, d]], [0, d, drop], s, c);
+    p.poly([[a, y, 0.21], [b, y, 0.21], [b, y - drop, d - 0.01], [a, y - drop, d - 0.01]], [0, -d, -drop], s, c, [0.55, 0.55, 0.7, 0.7]);
+    p.poly([[a, y - drop, d], [b, y - drop, d], [b, y - drop - 0.17, d], [(a + b) / 2, y - drop - 0.23, d], [a, y - drop - 0.17, d]], [0, 0, 1], s, c);
+  }
+  return out.geometry();
+}
+
 const RADAY = 'Ráday utca';
 const RADAY_SPACING = 20;
 
@@ -109,7 +169,6 @@ export class Lamps {
   readonly posts: [number, number][] = [];
   private headMat = new THREE.MeshLambertMaterial({ color: 0x3a3a32, emissive: 0xffd9a0, emissiveIntensity: 0 });
   private poolMat: THREE.MeshBasicMaterial;
-  private windowMat = new THREE.MeshLambertMaterial({ color: 0x2d3640, emissive: 0xffd28a, emissiveIntensity: 0 });
   private lights: THREE.PointLight[] = [];
   /** A pooled light lent out (the M13 fire barrel); it keeps the scene's light count fixed. */
   private lent: THREE.PointLight | null = null;
@@ -117,7 +176,7 @@ export class Lamps {
   private refresh = 0;
 
   /** extraRaday: additional Ráday-style lamps (Bakáts tér paths): position and arm angle. */
-  constructor(city: CityData, place: Placement, extraRaday: { x: number; z: number; angle: number }[] = []) {
+  constructor(city: CityData, place: Placement, shopWindows: ShopWindow[], extraRaday: { x: number; z: number; angle: number }[] = []) {
     this.group.name = 'lamps';
     let side = 1;
     const kinds: (0 | 1 | 2 | 3)[] = [];
@@ -225,7 +284,7 @@ export class Lamps {
       this.lights.push(l);
       this.group.add(l);
     }
-    this.buildShopWindows(city);
+    this.buildShopWindows(shopWindows);
     this.buildBenches(city, place);
   }
 
@@ -245,42 +304,22 @@ export class Lamps {
     this.group.add(mesh);
   }
 
-  /** A warm lit window on the facade nearest each OSM shop. */
-  private buildShopWindows(city: CityData) {
-    const quads: THREE.Matrix4[] = [];
-    for (const s of city.shops) {
-      if (!pointInPolygon(s.p[0], s.p[1], city.boundary)) continue;
-      let best: { d: number; x: number; z: number; ang: number } | null = null;
-      for (const b of city.buildings) {
-        const [cx, cz] = b.outer[0];
-        if (Math.abs(cx - s.p[0]) > 120 || Math.abs(cz - s.p[1]) > 120) continue;
-        const ring = b.outer;
-        for (let i = 0; i < ring.length; i++) {
-          const a = ring[i], c = ring[(i + 1) % ring.length];
-          const dx = c[0] - a[0], dz = c[1] - a[1], len = Math.hypot(dx, dz);
-          if (len < 4) continue;
-          const t = THREE.MathUtils.clamp(((s.p[0] - a[0]) * dx + (s.p[1] - a[1]) * dz) / (len * len), 1.6 / len, 1 - 1.6 / len);
-          const x = a[0] + dx * t, z = a[1] + dz * t;
-          const d = Math.hypot(x - s.p[0], z - s.p[1]);
-          if (!best || d < best.d) {
-            let nx = dz / len, nz = -dx / len;
-            if (pointInPolygon(x + nx * 0.3, z + nz * 0.3, ring)) { nx = -nx; nz = -nz; }
-            best = { d, x: x + nx * 0.04, z: z + nz * 0.04, ang: Math.atan2(nx, nz) };
-          }
-        }
-      }
-      if (!best || best.d > 12) continue;
-      quads.push(new THREE.Matrix4().makeRotationY(best.ang).setPosition(best.x, 1.6, best.z));
-    }
-    const win = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.6, 2.2), this.windowMat, quads.length);
-    quads.forEach((m, i) => win.setMatrixAt(i, m));
-    this.group.add(win);
+  /** A small shopfront on the facade nearest each OSM shop, lit after dark. */
+  private buildShopWindows(windows: ShopWindow[]) {
+    const m = new THREE.Matrix4(), color = new THREE.Color();
+    const fronts = new THREE.InstancedMesh(shopfrontGeometry(), paintedMaterial, Math.max(1, windows.length));
+    fronts.count = windows.length;
+    windows.forEach((w, i) => {
+      fronts.setMatrixAt(i, m.makeRotationY(w.angle).setPosition(w.x, 0, w.z));
+      fronts.setColorAt(i, color.copy(PALETTE.shopfront[Math.floor(hash(`${w.x}`) * 4)]));
+    });
+    fronts.castShadow = fronts.receiveShadow = true;
+    this.group.add(fronts);
   }
 
   update(dt: number, lamps: number, px: number, pz: number) {
     this.headMat.emissiveIntensity = lamps * 1.6;
     this.poolMat.opacity = lamps * 0.55;
-    this.windowMat.emissiveIntensity = lamps * 0.9;
     this.refresh -= dt;
     if (this.refresh > 0) return;
     this.refresh = 0.4;

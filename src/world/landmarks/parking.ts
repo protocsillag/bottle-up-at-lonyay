@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import type { CityData } from '../cityData';
 import type { Placement } from '../placement';
 import { pointInPolygon } from '../collision';
-import { carGeometry } from '../../npc/Traffic';
+import { CAR_BODIES, CAR_PAINT, carGeometry } from '../style/cars';
+import { ROAD_DROP } from '../style/roadField';
+import { Scatter, type Item } from '../style/Scatter';
+import { paintedMaterial } from '../style/surface';
 
 // Parked cars from Alex's photos: dense, almost no gaps, along both kerbs of the side
 // streets; on Lónyay utca many stand at an angle, nose-in and half on the kerb. Main
 // roads (körút) and car-free streets have none. Instanced, solid.
 
-const COLORS = [0xe8e8e8, 0x1b1b1b, 0x8a8f96, 0xc0c4c8, 0x3d4a66, 0x8a2f2f, 0x2f5a4a, 0xd8d2c4, 0x274060, 0x5a5a5a, 0xf2c418];
 const NO_PARK = new Set(['Ráday utca']);
 
 export interface Parked { x: number; z: number; rot: number; }
@@ -59,27 +61,14 @@ export function buildParking(city: CityData, place: Placement, avoid: [number, n
       }
     }
   }
-  // One instanced mesh per 250 m tile so the frustum culls the cars out of view.
   const mesh = new THREE.Group();
   mesh.name = 'parked cars';
-  const geo = carGeometry(), mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const tiles = new Map<string, Parked[]>();
+  const sets: Item[][] = CAR_BODIES.map(() => []);
   for (const p of cars) {
-    const k = `${Math.floor(p.x / 250)},${Math.floor(p.z / 250)}`;
-    (tiles.get(k) ?? tiles.set(k, []).get(k)!).push(p);
+    const k = 0.94 + rnd() * 0.08;
+    const matrix = new THREE.Matrix4().makeRotationY(p.rot).scale(new THREE.Vector3(k, k * (0.97 + rnd() * 0.07), k)).setPosition(p.x, -ROAD_DROP, p.z);
+    sets[rnd() < 0.6 ? 0 : 1].push({ matrix, color: new THREE.Color(CAR_PAINT[Math.floor(rnd() * CAR_PAINT.length)]) });
   }
-  const m = new THREE.Matrix4();
-  const c = new THREE.Color();
-  for (const list of tiles.values()) {
-    const im = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach((p, i) => {
-      im.setMatrixAt(i, m.makeRotationY(p.rot).setPosition(p.x, 0, p.z));
-      im.setColorAt(i, c.setHex(COLORS[Math.floor(rnd() * COLORS.length)]));
-    });
-    im.computeBoundingSphere();
-    im.castShadow = true;
-    im.receiveShadow = true;
-    mesh.add(im);
-  }
+  sets.forEach((items, i) => mesh.add(new Scatter(items, carGeometry(CAR_BODIES[i]), carGeometry(CAR_BODIES[i], true), paintedMaterial, 34).group));
   return { mesh, cars };
 }

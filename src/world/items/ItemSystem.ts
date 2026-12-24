@@ -9,6 +9,7 @@ import type { CityData } from '../cityData';
 import { pointInPolygon } from '../collision';
 import { limePostBinGeometry, meshHoopBinGeometry, wheelieGeometry } from './models';
 import { bigBagGeometry, glintTexture, itemGeometry, partyGeometry, planterGeometry } from './models';
+import { groundY } from '../style/roadField';
 
 // Everything collectable in the streets: loose items, hidden spots, public bins,
 // party leftovers and the hidden big blue bag. Courtyards (M4) add their own sources.
@@ -119,7 +120,7 @@ export class ItemSystem {
     this.planters = new THREE.InstancedMesh(planterGeometry(), mat, this.hiddenCandidates.length);
     const m = new THREE.Matrix4();
     this.hiddenCandidates.forEach((s, i) => {
-      m.makeRotationY(s.dir).setPosition(s.x, 0, s.z);
+      m.makeRotationY(s.dir).setPosition(s.x, groundY(s.x, s.z), s.z);
       if (this.noPlanter.has(s)) m.makeScale(0, 0, 0);
       this.planters.setMatrixAt(i, m);
     });
@@ -323,7 +324,7 @@ export class ItemSystem {
       if (!group.length) continue;
       const [x, z] = rng.pick(group);
       const mesh = new THREE.Mesh(bigBagGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
-      mesh.position.set(x, 0, z);
+      mesh.position.set(x, groundY(x, z), z);
       mesh.rotation.y = rng.range(0, Math.PI * 2);
       mesh.castShadow = true;
       this.group.add(mesh);
@@ -453,7 +454,7 @@ export class ItemSystem {
     const pool = roll < 0.45 && raday.length ? raday : roll < 0.7 && rakpart.length ? rakpart : nehru.length ? nehru : this.place.spots;
     const s = rng.pick(pool);
     const mesh = new THREE.Mesh(this.partyGeo, new THREE.MeshLambertMaterial({ vertexColors: true }));
-    mesh.position.set(s.x, 0, s.z);
+    mesh.position.set(s.x, groundY(s.x, s.z), s.z);
     mesh.rotation.y = rng.range(0, Math.PI * 2);
     mesh.castShadow = true;
     this.group.add(mesh);
@@ -586,7 +587,7 @@ export class ItemSystem {
     let i = 0;
     for (const w of this.wheelies) {
       if (w.gone || minute < w.outAt || i >= 40) continue;
-      this.wheelieMesh.setMatrixAt(i++, m.makeRotationY(w.dir + Math.PI / 2).setPosition(w.x, 0, w.z));
+      this.wheelieMesh.setMatrixAt(i++, m.makeRotationY(w.dir + Math.PI / 2).setPosition(w.x, groundY(w.x, w.z), w.z));
     }
     this.wheelieMesh.count = i;
     this.wheelieMesh.instanceMatrix.needsUpdate = true;
