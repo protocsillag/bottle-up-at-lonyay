@@ -19,6 +19,7 @@ Read `BRIEF.md` first. One milestone per session; each ends playable with `npm r
 - **M13 The fire barrel fight: done** (2026-10-31, unattended).
 - **M14 Phones: done** (2026-10-31, unattended), tested with Playwright device emulation only; see "Phones: still to check on a real phone" below.
 - All fourteen milestones are built.
+- **New look ("Option 2: stylised"): built on the branch `stylised-graphics`** (2026-12-24), waiting for Alex to play it before it is merged. Looks only: no change to balance, scores or the bottle machines.
 
 ## Commands
 
@@ -43,6 +44,12 @@ WASD move (relative to camera) · mouse look (click to lock pointer) · Shift ru
 
 ## Conventions and decisions
 
+- **New look.** Everything outdoors is drawn with a few shared materials in `src/world/style/`. `surface.ts` is one material for plaster, stone, glass, iron, wood, lamps and so on: each vertex carries a colour and a surface number (`aTone`), so a whole house is one draw call. Build such geometry with `Mesher` / `WallPen` (`mesher.ts`).
+- Every building exists as a simple house with a shader facade; `FacadeStream` swaps those near the player for fully modelled ones, about 2.5 ms of work per frame. `facadeLayout.ts` decides windows and doors for both, so nothing jumps when they swap.
+- `Scatter` draws many copies of one thing (trees, cars, lamps, gates): detailed near the player, light further off, only ahead of the camera beyond 75 m. Change an item's matrix and set `dirty`.
+- The road lies 0.12 m below the pavement, for the eye only: physics stays flat, and `groundY(x, z)` gives the height to draw people, bikes, cars and items at.
+- Shops keep the old light and colours (`DayNight.indoors`), so the bottle machines look exactly as before. Checked pixel by pixel against `main`.
+- Characters come from `public/models/people.bin` and cars from `cars.bin`, baked by the Python scripts in `tools/char/`.
 - World units are metres. `x` = east, `z` = south, `y` = up. Local origin is Lónyay utca at 47.4855 N, 19.0625 E (`tools/osm/area.mjs`).
 - `city.json` is the only map input at runtime. Re-bake after changing anything in `tools/osm/`.
 - Missing building heights: 5 storeys × 3.6 m + 1.2 m ledge. `building=roof` canopies are skipped.
@@ -162,7 +169,12 @@ WASD move (relative to camera) · mouse look (click to lock pointer) · Shift ru
 | `.env.production` | `VITE_SCORES_URL` for the GitHub Pages build |
 | `src/ui/Scores.ts` | Top 10 table |
 | `src/ui/touch.ts` | Phone controls: joystick, look/pinch, street, machine and fight buttons |
-| `src/world/facade.ts` | Procedural facade shader |
+| `src/world/facade.ts` | Shader facade of the simple, far-away houses |
+| `src/world/style/surface.ts`, `mesher.ts`, `palette.ts` | Shared material, geometry builder, colours |
+| `src/world/style/facadeLayout.ts`, `facadeDetail.ts`, `houses.ts`, `FacadeStream.ts` | Window layout, detailed walls, simple houses and roofs, swapping them |
+| `src/world/style/ground.ts`, `roadField.ts`, `sky.ts` | Paving and asphalt, road distance map and heights, sky and reflections |
+| `src/world/style/plants.ts`, `cars.ts`, `lampModels.ts`, `Scatter.ts` | Trees and planters, car models, lamp models, instancing with distance |
+| `tools/char/` | Sculpting scripts for people and cars -> `public/models/*.bin` |
 | `src/world/landmarks/common.ts` | `obb`, Zsolnay tile texture, sign texture, pyramid |
 | `src/world/landmarks/marketHall.ts` | Central Market Hall exterior |
 | `src/world/landmarks/dressing.ts` | Ráday, Lónyay, Nehru part, churches, museum, Kálvin tér, far bank, Szabadság híd |
@@ -192,7 +204,7 @@ WASD move (relative to camera) · mouse look (click to lock pointer) · Shift ru
 | `src/world/collision.ts` | `CollisionWorld`: wall segments, circle push-out, 2D raycast, boundary test |
 | `src/world/streets.ts` | `StreetIndex`: nearest named street for the HUD |
 | `src/player/Player.ts` | Player: walk/run/jump, stamina, movement + collision |
-| `src/player/CharacterModel.ts` | Low-poly character from boxes + procedural animation (M7 creator will feed colours/pieces) |
+| `src/player/CharacterModel.ts` | Sculpted, skinned character + procedural animation |
 | `src/player/FollowCamera.ts` | Third-person orbit camera with wall pull-in |
 | `src/player/input.ts` | Keyboard + pointer-lock mouse |
 | `src/ui/Minimap.ts` | North-up minimap and large map (M) with return-point markers |

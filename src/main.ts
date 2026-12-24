@@ -285,6 +285,17 @@ for (const c of raday.colliders) world.addBox(c.x, c.z, c.w, c.d, c.rot);
 const roadWorks = new RoadWorks(placement, world, (x, z) => openings.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 4));
 cityGroup.add(roadWorks.group);
 for (const f of shops.fronts) for (const c of f.colliders) world.addBox(c.x, c.z, c.w, c.d, c.rot);
+// A car parked over one of SPAR's kerb posts would show it sticking through the bodywork.
+for (const f of shops.fronts) {
+  f.group.updateMatrixWorld(true);
+  for (const post of f.posts) {
+    const at = post.getWorldPosition(new THREE.Vector3());
+    post.visible = !parking.cars.some((c) => {
+      const dx = at.x - c.x, dz = at.z - c.z, s = Math.sin(c.rot), k = Math.cos(c.rot);
+      return Math.abs(dx * k - dz * s) < 1.05 && Math.abs(dx * s + dz * k) < 2.4;
+    });
+  }
+}
 const returns = new ReturnPoints(state, shops.doors.map((d) => ({ id: d.id, name: d.name, ...d.interior.machines })));
 scene.add(returns.group);
 for (const p of returns.points) {

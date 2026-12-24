@@ -56,7 +56,7 @@ function textures() {
   return tex;
 }
 
-export interface SparFront { group: THREE.Group; setClosed(closed: boolean): void; setNight(n: number): void; colliders: { x: number; z: number; w: number; d: number; rot: number }[]; }
+export interface SparFront { group: THREE.Group; setClosed(closed: boolean): void; setNight(n: number): void; colliders: { x: number; z: number; w: number; d: number; rot: number }[]; /** The green kerb posts. */ posts: THREE.Object3D[]; }
 
 /** door: the middle arch is the shop's glazed entrance (the walk-in City Spar). */
 export function buildSparFront(d: { x: number; z: number; facing: number }, arches = 3, door = false): SparFront {
@@ -146,20 +146,21 @@ export function buildSparFront(d: { x: number; z: number; facing: number }, arch
   // Hydrant and short green bollards at the kerb.
   const red = new THREE.MeshLambertMaterial({ color: 0xb8262c });
   const hyd = new THREE.Group();
-  hyd.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.8, 18).translate(0, 0.4, 0), red));
+  hyd.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.95, 18).translate(0, 0.325, 0), red));
   hyd.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 10).translate(0, 0.82, 0), red));
   hyd.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.36, 12).rotateZ(Math.PI / 2).translate(0, 0.6, 0), red));
   hyd.position.set(total / 2 + 0.6, 0, -2.6);
   g.add(hyd);
   const green = new THREE.MeshLambertMaterial({ color: 0x1f4a32 });
-  const colliders: SparFront['colliders'] = [];
+  const colliders: SparFront['colliders'] = [], posts: THREE.Object3D[] = []; // the posts reach down to the lowered road
   const toW = (lx: number, lz: number) => ({ x: d.x + lx * Math.cos(d.facing) + lz * Math.sin(d.facing), z: d.z - lx * Math.sin(d.facing) + lz * Math.cos(d.facing) });
   for (let i = 0; i < 4; i++) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.75, 8).translate(0, 0.375, 0), green);
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 14).translate(0, 0.3, 0), green);
     const lx = -total / 2 + i * 1.6;
     if (door && Math.abs(lx) < 1.3) continue; // keep the entrance clear
     b.position.set(lx, 0, -2.7);
     g.add(b);
+    posts.push(b);
     const w = toW(lx, -2.7);
     colliders.push({ x: w.x, z: w.z, w: 0.2, d: 0.2, rot: 0 });
   }
@@ -169,6 +170,7 @@ export function buildSparFront(d: { x: number; z: number; facing: number }, arch
   return {
     group: g,
     colliders,
+    posts,
     setClosed(closed) { for (const gr of grilles) gr.visible = closed; glass.emissiveIntensity = closed ? 0.02 : 0.12; },
     setNight(n) { neonMat.color.setRGB(0.69 + 0.31 * n, 0.19 + 0.2 * n, 0.16 + 0.15 * n); },
   };

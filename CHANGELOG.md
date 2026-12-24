@@ -1,5 +1,15 @@
 # Changelog
 
+## New look (2026-12-24, branch `stylised-graphics`)
+
+Only the looks change. Money, timing, controls, the map, high scores and the bottle machines are as they were.
+
+- New people: sculpted characters with faces, hair and real clothes instead of boxes, for all four presets, every choice in the creator, pedestrians, residents, shop staff and Zsiga.
+- New street: window frames, sills, pediments, stone courses, balconies with flowers, awnings and cornices on every building near you, pitched tile roofs with chimneys, raised kerbs, paving, asphalt and yellow lines.
+- New light: a proper sky with moving clouds, softer daylight, warmer evenings, lit windows and shopfronts at night.
+- New trees, planters, parked and moving cars, street lamps, gates, benches, bikes and SPAR shopfront.
+- Graphics quality now also sets how far the detailed houses, trees and cars reach.
+
 ## Tweaks after M14 (2026-10-31)
 
 - Shorter queues at the bottle machines: each person ahead of you now takes 8–20 seconds (was 10–30), so you never wait more than 20 seconds.
