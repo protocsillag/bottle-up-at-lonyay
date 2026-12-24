@@ -37,6 +37,18 @@ function smooth(a: number, b: number, x: number) {
   return t * t * (3 - 2 * t);
 }
 
+/** What NeutralToneMapping makes of a colour. Fog is mixed in after tone mapping, so it needs
+ *  this to meet the sky without a line at the horizon. */
+function neutralTone(c: THREE.Color, exposure: number) {
+  c.multiplyScalar(exposure);
+  const low = Math.min(c.r, c.g, c.b), off = low < 0.08 ? low - 6.25 * low * low : 0.04;
+  c.setRGB(c.r - off, c.g - off, c.b - off);
+  const peak = Math.max(c.r, c.g, c.b);
+  if (peak < 0.76) return;
+  const top = 1 - 0.0576 / (peak - 0.52);
+  c.multiplyScalar(top / peak).lerp(new THREE.Color(top, top, top), 1 - 1 / (0.15 * (peak - top) + 1));
+}
+
 export class DayNight {
   readonly offset = new THREE.Vector3();
   private sky = new THREE.Color();
@@ -92,7 +104,7 @@ export class DayNight {
     this.scene.background = null; // the sky dome draws it
     const fog = this.scene.fog as THREE.Fog;
     this.sky.copy(uSkyLow.value);
-    fog.color.copy(this.sky);
+    neutralTone(fog.color.copy(this.sky), this.renderer.toneMappingExposure);
     fog.near = 110 - 50 * night;
     fog.far = 900 - night * 250;
     if (night <= 0.5) {
