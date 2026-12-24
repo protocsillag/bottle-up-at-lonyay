@@ -105,7 +105,7 @@ scene.add(skyDome.dome);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 10, far: 500 });
-sun.shadow.bias = -0.0003;
+sun.shadow.bias = -0.00008; // about 4 cm over the 490 m depth range, so shadows start at the feet
 sun.shadow.normalBias = 0.035;
 scene.add(sun, sun.target);
 
