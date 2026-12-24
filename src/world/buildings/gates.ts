@@ -4,7 +4,7 @@ import type { Placement } from '../placement';
 import { pointInPolygon } from '../collision';
 import { merge } from '../items/models';
 import { CharacterModel } from '../../player/CharacterModel';
-import { cosmetic, randomColors } from '../../npc/looks';
+import { cosmetic, casualClothes, randomColors } from '../../npc/looks';
 import { hourIn } from '../../state/time';
 import { sound } from '../../audio/Sfx';
 
@@ -282,7 +282,7 @@ export class GateSystem {
   }
 
   private spawnResident(g: Gate) {
-    const model = this.pool.pop() ?? new CharacterModel(randomColors(cosmetic), { hat: Math.random() < 0.3 ? 'flatcap' : 'none', prop: Math.random() < 0.3 ? 'bag' : undefined });
+    const model = this.pool.pop() ?? new CharacterModel(randomColors(cosmetic), casualClothes({ hat: Math.random() < 0.3 ? 'flatcap' : 'none', prop: Math.random() < 0.3 ? 'bag' : undefined }));
     model.root.position.set(g.x + g.nx * 0.2, 0, g.z + g.nz * 0.2);
     model.root.rotation.y = g.facing;
     model.root.visible = true;

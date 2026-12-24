@@ -1,4 +1,4 @@
-import type { CharacterColors } from '../player/CharacterModel';
+import type { CharacterColors, CharacterOptions } from '../player/CharacterModel';
 import type { Rng } from '../state/rng';
 
 // Random everyday colour sets for NPCs.
@@ -22,3 +22,19 @@ export const cosmetic = { pick<T>(a: readonly T[]): T { return a[Math.floor(Math
 export const HAZMESTER_COLORS: CharacterColors = {
   skin: 0xe0a98a, hair: 0x8e8e8e, hat: 0x5a5a5a, top: 0x7c8186, bottoms: 0x3a3f46, shoes: 0x6b4a3a,
 };
+
+/** Random everyday clothes for people seen from the street; pass overrides for props and hats. */
+export function casualClothes(extra: CharacterOptions = {}): CharacterOptions {
+  const pick = cosmetic.pick;
+  return {
+    detail: 'low',
+    top: pick(['parka', 'hoodie', 'tweed', 'tee', 'coat'] as const),
+    hairStyle: pick(['short', 'short', 'long', 'long', 'bald'] as const),
+    face: pick(['none', 'none', 'none', 'stubble', 'moustache', 'beard'] as const),
+    bottomsStyle: pick(['jeans', 'trousers'] as const),
+    shoesStyle: pick(['sneakers', 'boots'] as const),
+    width: 0.92 + Math.random() * 0.16,
+    scale: 0.93 + Math.random() * 0.1,
+    ...extra,
+  };
+}

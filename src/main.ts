@@ -27,6 +27,7 @@ import { buildParking } from './world/landmarks/parking';
 import { buildStreetSigns } from './world/landmarks/streetSigns';
 import { Input } from './player/input';
 import { Player } from './player/Player';
+import { loadCharacterKit } from './player/CharacterKit';
 import { FollowCamera } from './player/FollowCamera';
 import { Interaction } from './player/Interaction';
 import { Minimap, type MapMarker } from './ui/Minimap';
@@ -107,7 +108,7 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-const city = await loadCity();
+const [city] = await Promise.all([loadCity(), loadCharacterKit()]);
 const hallBuilding = city.buildings.find((b) => b.name === 'Központi Vásárcsarnok');
 // Ráday utca from Alex's photos: car-free north stretch, the empty lot, the Art Nouveau house.
 // Streets the baked map lacks (OSM construction tags) first; everything below reads them.
