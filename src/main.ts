@@ -23,7 +23,7 @@ import { buildBalna, prepareBalna } from './world/landmarks/balna';
 import { buildSparBranding, sparBuilding } from './world/shops/sparFront';
 import { FireBarrel, findBarrelSpot } from './minigames/fight/FireBarrel';
 import { FightGame, type FightInput, type FightResult } from './minigames/fight/FightGame';
-import { buildParking } from './world/landmarks/parking';
+import { CAR, buildParking } from './world/landmarks/parking';
 import { buildStreetSigns } from './world/landmarks/streetSigns';
 import { Input } from './player/input';
 import { Player } from './player/Player';
@@ -39,7 +39,7 @@ import { BIKE, DOG, GLASS_BREAK, HUNGER, TILL, TIPSY, TRAFFIC } from './state/ba
 import { Traffic } from './npc/Traffic';
 import { Puddles } from './world/Puddles';
 import type { ShopDoor } from './world/shops/Shops';
-import { DayNight } from './world/DayNight';
+import { DayNight, EXPOSURE } from './world/DayNight';
 import { loadCars } from './world/style/cars';
 import { Sky } from './world/style/sky';
 import { RoadField, groundY, setRoadField } from './world/style/roadField';
@@ -86,7 +86,8 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMappingExposure = 0.92;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = EXPOSURE;
 
 const scene = new THREE.Scene();
 const sky = new THREE.Color(0x9fc3e0);
@@ -197,7 +198,7 @@ for (const c of bakats.colliders) world.addBox(c.x, c.z, c.w, c.d, c.rot);
 const lamps = new Lamps(city, placement, shopWindows, bakats.lamps);
 // Bakáts tér benches join the OSM ones (drawn above) for street people and evening groups.
 city.benches.push(...bakats.benches);
-scene.add(lamps.group);
+scene.add(lamps.group, lamps.lightGroup);
 // M13: the fire barrel on the Nehru part (only while tipsy), lit by one of the lamp pool lights.
 const barrelSpot = findBarrelSpot(city, placement);
 const fire = barrelSpot ? (() => {
@@ -212,7 +213,7 @@ for (const [x, z] of lamps.posts) world.addBox(x, z, 0.3, 0.3);
 // pavement is never blocked.
 const parking = buildParking(city, placement, [...lamps.posts, ...items.binSpots, ...dressing.colliders.map((c) => [c.x, c.z] as [number, number])]);
 cityGroup.add(parking.mesh);
-for (const p of parking.cars) world.addBox(p.x, p.z, 1.8, 4.3, p.rot);
+for (const p of parking.cars) world.addBox(p.x, p.z, CAR.w, CAR.d, p.rot);
 const dogMess = new DogMess(placement, state);
 scene.add(dogMess.group);
 const bikes = new Bikes(placement, state);
@@ -224,6 +225,12 @@ const crowd = new Crowd(city, graph, placement, {
   greet: () => say(Math.random() < 0.7 ? 'st_szia' : 'st_jo_fogas', 2.2),
 });
 scene.add(crowd.group);
+// Where people can walk: not through walls, parked cars, planters or anything else solid.
+graph.obstacle = (x, z) => {
+  if (placement.buildings.at(x, z)) return 100;
+  if (world.inProp(x, z, 0.3)) return 60;
+  return world.touches(x, z, 0.28) ? 40 : 0;
+};
 const sweeper = new Sweeper(graph);
 sweeper.onSweep = (x, z, r) => items.sweep(x, z, r);
 scene.add(sweeper.group);
@@ -234,6 +241,7 @@ scene.add(garbage.group);
 
 const traffic = new Traffic(city);
 scene.add(traffic.group);
+sweeper.carAt = garbage.carAt = (x, z) => traffic.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 2.4);
 const puddles = new Puddles();
 scene.add(puddles.group);
 
@@ -247,7 +255,8 @@ const host = {
   setOutsideVisible(v: boolean) {
     dayNight.indoors = !v;
     skyDome.dome.visible = v;
-    for (const g of [cityGroup, items.group, buildings.gates.group, lamps.group, dogMess.group, bikes.group, sweeper.group, garbage.group, shops.street]) g.visible = v;
+    for (const g of [cityGroup, items.group, buildings.gates.group, lamps.group, dogMess.group, bikes.group, shops.street, crowd.group, traffic.group]) g.visible = v;
+    for (const t of [sweeper, garbage]) t.group.visible = v && t.active;
     if (fire) fire.group.visible = v && fire.present;
   },
 };
@@ -853,10 +862,11 @@ function frame() {
     buildings.update(dt);
     if (shops.update()) state.toast('Midnight: the shop is closing. Out you go!', 'bad');
     items.update(dt, gameMinutes, player.position.x, player.position.z, lighting.night);
-    crowd.update(dt, state.minute, player.position.x, player.position.z, !inside());
+    // Street life waits while you are inside, so it is all still there when you come out.
+    if (!inside()) crowd.update(dt, state.minute, player.position.x, player.position.z, true);
     sweeper.update(dt, state.minute, player.position.x, player.position.z);
     garbage.update(dt, state.minute, player.position.x, player.position.z);
-    traffic.update(dt, state.minute, inside() ? null : { x: player.position.x, z: player.position.z }, lighting.lamps, !inside());
+    if (!inside()) traffic.update(dt, state.minute, { x: player.position.x, z: player.position.z }, lighting.lamps, [sweeper, garbage].filter((v) => v.active));
     if (!inside()) {
       const [cx, cz] = traffic.pushOut(player.position.x, player.position.z, 0.35);
       if (cx !== player.position.x || cz !== player.position.z) {

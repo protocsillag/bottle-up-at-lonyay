@@ -134,7 +134,7 @@ export class Crowd {
     this.nehruSpots = place.spots.filter((s) => s.zone === 'nehru' && s.green).map((s) => [s.x, s.z] as Vec2);
   }
 
-  reset() { for (const n of this.npcs) this.release(n); this.npcs.length = 0; this.spawnTimer = 0; }
+  reset() { for (const n of this.npcs) this.release(n); this.npcs.length = 0; this.spawnTimer = 0; this.graph.clearWalks(); }
 
   private make(type: NpcType, x: number, z: number, heading: number, mode: Mode, group = 0): Npc {
     const colors = randomColors(cosmetic);
@@ -303,7 +303,9 @@ export class Crowd {
       }
     }
 
-    n.t += n.speed * dt;
+    // The line jumps at street corners: people walk over to it, and wait for themselves.
+    const [gx, gz] = this.graph.point(n.edge, n.from, n.t);
+    if (Math.hypot(gx - n.x, gz - n.z) < 0.6) n.t += n.speed * dt;
     const E = this.graph.edges[n.edge];
     if (n.t >= E.len) {
       // Next edge at the far node: anything but straight back, unless it is a dead end.
@@ -316,8 +318,9 @@ export class Crowd {
       if (n.t > this.graph.edges[next].len) n.t = 0;
     }
     const [x, z, hd] = this.graph.point(n.edge, n.from, n.t);
-    n.x = x; n.z = z;
-    let diff = hd - n.heading;
+    const dx = x - n.x, dz = z - n.z, gap = Math.hypot(dx, dz), go = Math.min(gap, n.speed * 1.4 * dt);
+    if (gap > 1e-4) { n.x += (dx / gap) * go; n.z += (dz / gap) * go; }
+    let diff = (gap > 0.6 ? Math.atan2(-dx, -dz) : hd) - n.heading;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     n.heading += diff * Math.min(1, dt * 6);
     n.phase += (n.speed / 1.25) * Math.PI * dt;

@@ -7,7 +7,27 @@ interface Segment { ax: number; az: number; bx: number; bz: number; off?: boolea
 
 const CELL = 16;
 
+/** A rotated rectangle on the ground: w along its local x, d along its local z. */
+export interface Box { x: number; z: number; w: number; d: number; rot: number; off?: boolean }
+
+export function inBox(b: Box, x: number, z: number, margin = 0) {
+  const dx = x - b.x, dz = z - b.z, c = Math.cos(b.rot), s = Math.sin(b.rot);
+  return Math.abs(dx * c - dz * s) < b.w / 2 + margin && Math.abs(dx * s + dz * c) < b.d / 2 + margin;
+}
+
+/** Do two rectangles come closer than `gap`? (separating axes) */
+export function boxesTouch(a: Box, b: Box, gap = 0) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  for (const rot of [a.rot, a.rot + Math.PI / 2, b.rot, b.rot + Math.PI / 2]) {
+    const ax = Math.cos(rot), az = -Math.sin(rot);
+    const reach = (o: Box) => (Math.abs(Math.cos(o.rot - rot)) * o.w + Math.abs(Math.sin(o.rot - rot)) * o.d) / 2;
+    if (Math.abs(dx * ax + dz * az) > reach(a) + reach(b) + gap) return false;
+  }
+  return true;
+}
+
 export class CollisionWorld {
+  private boxes = new Map<number, Box[]>();
   private cells = new Map<number, Segment[]>();
   private boundary: Vec2[];
 
@@ -58,7 +78,8 @@ export class CollisionWorld {
     const c = Math.cos(rot), sn = Math.sin(rot);
     const pts: Vec2[] = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([px, pz]) => [x + px * c + pz * sn, z - px * sn + pz * c] as Vec2);
     const segs = pts.map((p, i) => this.addSegment(pts[(i + 3) % 4], p));
-    return { set(on: boolean) { for (const s of segs) s.off = !on; } };
+    const box = this.keepBox({ x, z, w, d, rot });
+    return { set(on: boolean) { box.off = !on; for (const s of segs) s.off = !on; } };
   }
 
   /** Adds a solid rotated rectangle (props: machines, kiosks). rot: radians around y. */
@@ -66,6 +87,23 @@ export class CollisionWorld {
     const c = Math.cos(rot), s = Math.sin(rot);
     const pts: Vec2[] = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
     this.addRing(pts.map(([px, pz]) => [x + px * c + pz * s, z - px * s + pz * c] as Vec2));
+    this.keepBox({ x, z, w, d, rot });
+  }
+
+  private keepBox(b: Box) {
+    const r = Math.hypot(b.w, b.d) / 2 + 1;
+    for (let cx = Math.floor((b.x - r) / CELL); cx <= Math.floor((b.x + r) / CELL); cx++) {
+      for (let cz = Math.floor((b.z - r) / CELL); cz <= Math.floor((b.z + r) / CELL); cz++) {
+        const k = this.key(cx, cz);
+        (this.boxes.get(k) ?? this.boxes.set(k, []).get(k)!).push(b);
+      }
+    }
+    return b;
+  }
+
+  /** Is (x, z) inside a solid prop, or within `margin` (up to 1 m) of one? */
+  inProp(x: number, z: number, margin = 0) {
+    return (this.boxes.get(this.key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []).some((b) => !b.off && inBox(b, x, z, margin));
   }
 
   private nearby(x: number, z: number, r: number): Set<Segment> {
@@ -76,6 +114,22 @@ export class CollisionWorld {
       for (let cz = z0; cz <= z1; cz++) this.cells.get(this.key(cx, cz))?.forEach((s) => out.add(s));
     }
     return out;
+  }
+
+  /** Is a wall closer than r to (x, z)? Cheaper than `resolve` for asking about many points. */
+  touches(x: number, z: number, r: number) {
+    for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) {
+      for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
+        for (const s of this.cells.get(this.key(cx, cz)) ?? []) {
+          if (s.off) continue;
+          const dx = s.bx - s.ax, dz = s.bz - s.az;
+          const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1)));
+          const ox = x - s.ax - t * dx, oz = z - s.az - t * dz;
+          if (ox * ox + oz * oz < r * r) return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Pushes a circle at (x, z) out of any wall it overlaps. Returns the corrected position. */

@@ -37,6 +37,12 @@ function smooth(a: number, b: number, x: number) {
   return t * t * (3 - 2 * t);
 }
 
+/** Outdoor exposure. Indoors it is set to −1, which means "leave the colours alone": switching
+ *  the tone mapping itself would make every material build a new shader at the door. */
+export const EXPOSURE = 0.92;
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment
+  .replace(/(vec3 NeutralToneMapping\( vec3 color \) \{)/, '$1\n\tif ( toneMappingExposure < 0.0 ) return color;');
+
 /** What NeutralToneMapping makes of a colour. Fog is mixed in after tone mapping, so it needs
  *  this to meet the sky without a line at the horizon. */
 function neutralTone(c: THREE.Color, exposure: number) {
@@ -87,7 +93,7 @@ export class DayNight {
     }
 
     cityUniforms.uSun.value.copy(this.offset).normalize();
-    this.renderer.toneMapping = this.indoors ? THREE.NoToneMapping : THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = this.indoors ? -1 : EXPOSURE;
     if (!this.indoors) this.outdoors(night, glow);
     else this.inside(night, glow);
     document.body.style.background = `#${this.sky.getHexString()}`;
@@ -104,7 +110,7 @@ export class DayNight {
     this.scene.background = null; // the sky dome draws it
     const fog = this.scene.fog as THREE.Fog;
     this.sky.copy(uSkyLow.value);
-    neutralTone(fog.color.copy(this.sky), this.renderer.toneMappingExposure);
+    neutralTone(fog.color.copy(this.sky), EXPOSURE);
     fog.near = 110 - 50 * night;
     fog.far = 900 - night * 250;
     if (night <= 0.5) {

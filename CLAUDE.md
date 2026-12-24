@@ -48,6 +48,8 @@ WASD move (relative to camera) · mouse look (click to lock pointer) · Shift ru
 - Every building exists as a simple house with a shader facade; `FacadeStream` swaps those near the player for fully modelled ones, about 2.5 ms of work per frame. `facadeLayout.ts` decides windows and doors for both, so nothing jumps when they swap.
 - `Scatter` draws many copies of one thing (trees, cars, lamps, gates): detailed near the player, light further off, only ahead of the camera beyond 75 m. Change an item's matrix and set `dirty`.
 - The road lies 0.12 m below the pavement, for the eye only: physics stays flat, and `groundY(x, z)` gives the height to draw people, bikes, cars and items at.
+- Never hide a light or switch `renderer.toneMapping` during play: each makes every material build a new shader, which froze the game at every door. Lights live in `lamps.lightGroup` (always visible), and indoors `toneMappingExposure` is −1, which our patched `NeutralToneMapping` reads as "leave colours alone".
+- Pedestrians follow `RoadGraph.point`, a line bent around everything solid (`graph.obstacle`), worked out per edge on first use. `Traffic` cars look along their path (`clearAhead`) and hold junctions one at a time (`mayEnter`). `src/npc/lanes.ts` sets the lane; `buildParking` keeps parked cars out of it.
 - Shops keep the old light and colours (`DayNight.indoors`), so the bottle machines look exactly as before. Checked pixel by pixel against `main`.
 - Characters come from `public/models/people.bin` and cars from `cars.bin`, baked by the Python scripts in `tools/char/`.
 - World units are metres. `x` = east, `z` = south, `y` = up. Local origin is Lónyay utca at 47.4855 N, 19.0625 E (`tools/osm/area.mjs`).

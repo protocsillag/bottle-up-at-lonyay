@@ -83,6 +83,8 @@ export class Lamps {
   /** Post positions, for collision. */
   readonly posts: [number, number][] = [];
   private poolMat: THREE.MeshBasicMaterial;
+  /** The real lights, kept apart: hiding a light makes every material build a new shader. */
+  readonly lightGroup = new THREE.Group();
   private lights: THREE.PointLight[] = [];
   /** A pooled light lent out (the M13 fire barrel); it keeps the scene's light count fixed. */
   private lent: THREE.PointLight | null = null;
@@ -191,7 +193,7 @@ export class Lamps {
       // Always visible: toggling lights changes the light count and recompiles every shader.
       const l = new THREE.PointLight(0xffd29a, 0, 22, 1.6);
       this.lights.push(l);
-      this.group.add(l);
+      this.lightGroup.add(l);
     }
     this.buildShopWindows(shopWindows);
     this.buildBenches(city, place);

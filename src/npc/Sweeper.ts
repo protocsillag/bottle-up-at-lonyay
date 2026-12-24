@@ -9,6 +9,7 @@ import { groundY } from '../world/style/roadField';
 
 const SPEED = 3.5; // m/s
 const SWEEP_R = 6;
+const LANE = 1.2; // right of the road's middle, clear of parked cars
 
 function truckMesh(hopper = 0xe0702a, brushes = true) {
   const g = new THREE.Group();
@@ -41,7 +42,10 @@ export class Sweeper {
   private sweepTimer = 0;
   active = false;
   x = 0; z = 0;
-  private heading = 0;
+  heading = 0;
+  /** Is a car standing at this spot? The truck waits behind it for a while. */
+  carAt: (x: number, z: number) => boolean = () => false;
+  private waited = 0;
   /** Clears items around a point; set by main. */
   onSweep: (x: number, z: number, r: number) => void = () => {};
 
@@ -71,7 +75,9 @@ export class Sweeper {
       this.active = true;
       this.group.visible = true;
     }
-    this.t += SPEED * dt;
+    const nose = 4.6, held = this.carAt(this.x - Math.sin(this.heading) * nose, this.z - Math.cos(this.heading) * nose);
+    this.waited = held ? this.waited + dt : 0;
+    if (!held || this.waited > 15) this.t += SPEED * dt;
     const E = this.graph.edges[this.edge];
     if (this.t >= E.len) {
       const node = this.graph.other(this.edge, this.from);
@@ -89,8 +95,8 @@ export class Sweeper {
     const k = Math.min(1, this.t / len);
     // Keep to the right-hand lane.
     const ux = (B.x - A.x) / len, uz = (B.z - A.z) / len;
-    this.x = A.x + (B.x - A.x) * k - uz * 1.6;
-    this.z = A.z + (B.z - A.z) * k + ux * 1.6;
+    this.x = A.x + (B.x - A.x) * k - uz * LANE;
+    this.z = A.z + (B.z - A.z) * k + ux * LANE;
     const want = Math.atan2(-ux, -uz);
     let diff = want - this.heading;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));

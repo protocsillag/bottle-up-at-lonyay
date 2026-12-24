@@ -8,6 +8,9 @@ Only the looks change. Money, timing, controls, the map, high scores and the bot
 - New street: window frames, sills, pediments, stone courses, balconies with flowers, awnings and cornices on every building near you, pitched tile roofs with chimneys, raised kerbs, paving, asphalt and yellow lines.
 - New light: a proper sky with moving clouds, softer daylight, warmer evenings, lit windows and shopfronts at night.
 - New trees, planters, parked and moving cars, street lamps, gates, benches, bikes and SPAR shopfront.
+- Going in and out of buildings no longer freezes for a moment, and the street carries on where you left it when you come out.
+- Pedestrians walk around parked cars, planters and other solid things, and cross over at corners instead of jumping.
+- Parked cars never overlap, leave room to walk past and stay out of the driving lanes. Moving cars keep their distance round corners and take turns at junctions.
 - Graphics quality now also sets how far the detailed houses, trees and cars reach.
 
 ## Tweaks after M14 (2026-10-31)
