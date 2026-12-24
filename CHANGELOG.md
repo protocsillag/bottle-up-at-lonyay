@@ -1,8 +1,8 @@
 # Changelog
 
-## New look (2026-12-24, branch `stylised-graphics`)
+## New look (2026-12-24)
 
-Only the looks change. Money, timing, controls, the map, high scores and the bottle machines are as they were.
+Money, timing, controls, the map, high scores and the bottle machines are as they were.
 
 - New people: sculpted characters with faces, hair and real clothes instead of boxes, for all four presets, every choice in the creator, pedestrians, residents, shop staff and Zsiga.
 - New street: window frames, sills, pediments, stone courses, balconies with flowers, awnings and cornices on every building near you, pitched tile roofs with chimneys, raised kerbs, paving, asphalt and yellow lines.

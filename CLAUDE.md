@@ -19,7 +19,7 @@ Read `BRIEF.md` first. One milestone per session; each ends playable with `npm r
 - **M13 The fire barrel fight: done** (2026-10-31, unattended).
 - **M14 Phones: done** (2026-10-31, unattended), tested with Playwright device emulation only; see "Phones: still to check on a real phone" below.
 - All fourteen milestones are built.
-- **New look ("Option 2: stylised"): built on the branch `stylised-graphics`** (2026-12-24), waiting for Alex to play it before it is merged. Looks only: no change to balance, scores or the bottle machines.
+- **New look ("Option 2: stylised"): done** (2026-12-24), merged after Alex played the test version. Looks, street life and door loading only: no change to balance, scores or the bottle machines.
 
 ## Commands
 
