@@ -7,6 +7,7 @@ import type { Rng } from '../../state/rng';
 import { colored } from './common';
 import { merge } from '../items/models';
 import { streetFacades } from './lonyay';
+import { groundHalf, type Wall } from '../style/facadeLayout';
 
 // Mátyás utca from Alex's photos (reference/matyas-utca/): the street's palette (ochre
 // mustard, grey-green, grey-beige, apricot, the olive green house), the MOSODA laundry
@@ -76,11 +77,11 @@ function graffitiTexture() {
   return tex;
 }
 
-interface Wall { a: Vec2; c: Vec2; nx: number; nz: number; len: number; id: string; }
+interface StreetWall { a: Vec2; c: Vec2; nx: number; nz: number; len: number; id: string; }
 
 /** Outer building edges that face a street (free pavement in front, a named road near). */
-function streetWalls(city: CityData, place: Placement, streets: StreetIndex): Wall[] {
-  const out: Wall[] = [];
+function streetWalls(city: CityData, place: Placement, streets: StreetIndex): StreetWall[] {
+  const out: StreetWall[] = [];
   for (const b of city.buildings) {
     if (b.scenery) continue;
     const ring = b.outer;
@@ -102,48 +103,17 @@ function streetWalls(city: CityData, place: Placement, streets: StreetIndex): Wa
 export interface WearOptions {
   /** Openings to keep clear: gates and shop doors (centre and half width). */
   openings: { x: number; z: number; r: number }[];
-  /** Buildings that get no plinth (brick school, landmarks). */
-  noPlinth: Set<string>;
+  /** The layout of every wall, so tags land between the windows. */
+  walls: Map<string, Wall[]>;
 }
 
-/** Painted plinths on about a third of the street buildings (all of Mátyás utca) and
- *  graffiti tags on ground floors. Two draw calls. */
+/** Graffiti tags on ground floors, on the piers between the windows. One draw call. */
 export function buildWear(city: CityData, place: Placement, streets: StreetIndex, opts: WearOptions) {
   const group = new THREE.Group();
   group.name = 'wear';
   const walls = streetWalls(city, place, streets);
   const matyas = new Set(streetFacades(city, 'Mátyás utca', 12).map((f) => f.b.id));
   const blocked = (x: number, z: number, pad: number) => opts.openings.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + pad);
-
-  // Plinths: 0.9–1.2 m painted bands, split around openings.
-  const PLINTH = [0x6e2a24, 0x5c5c5a, 0x3e4448, 0x5a4030, 0x7a3a2a];
-  const parts: THREE.BufferGeometry[] = [];
-  for (const w of walls) {
-    if (opts.noPlinth.has(w.id)) continue;
-    const hb = hash(w.id);
-    if (!matyas.has(w.id) && hb % 3 !== 0) continue;
-    const color = PLINTH[(hb >> 3) % PLINTH.length];
-    const h = 0.9 + ((hb >> 6) % 4) * 0.1;
-    const ux = (w.c[0] - w.a[0]) / w.len, uz = (w.c[1] - w.a[1]) / w.len;
-    let t0 = 0;
-    const flush = (t1: number) => {
-      if (t1 - t0 < 0.4) return;
-      const m = (t0 + t1) / 2;
-      const box = new THREE.BoxGeometry(t1 - t0, h, 0.06);
-      box.rotateY(Math.atan2(-uz, ux));
-      box.translate(w.a[0] + ux * m + w.nx * 0.03, h / 2, w.a[1] + uz * m + w.nz * 0.03);
-      parts.push(colored(box, color));
-    };
-    for (let t = 0; t <= w.len; t += 0.25) {
-      if (blocked(w.a[0] + ux * t, w.a[1] + uz * t, 0.2)) { flush(t - 0.25); t0 = t + 0.25; }
-    }
-    flush(w.len);
-  }
-  if (parts.length) {
-    const mesh = new THREE.Mesh(merge(parts), new THREE.MeshLambertMaterial({ vertexColors: true }));
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  }
 
   // Graffiti: about one tag every 9 m of street wall, more on Mátyás utca.
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
@@ -157,14 +127,19 @@ export function buildWear(city: CityData, place: Placement, streets: StreetIndex
     const flip = ux * w.nz - uz * w.nx < 0;
     for (let k = 0; k < count; k++) {
       const s = hb + k * 17;
-      const width = 0.9 + rnd(s) * 1.4, height = width / 2;
-      const t = width / 2 + 0.3 + rnd(s + 1) * Math.max(0, w.len - width - 0.6);
+      const lay = opts.walls.get(w.id)?.find((v) => Math.hypot(v.a[0] - w.a[0], v.a[1] - w.a[1]) < 0.01);
+      // Below the sills of barred windows there is room for a wide tag; elsewhere only on a pier.
+      const low = lay?.style.ground === 'stone', pier = lay && lay.bays > 1 ? lay.bayW - 2 * groundHalf(lay) : 0;
+      const width = low || !lay ? 0.9 + rnd(s) * 1.1 : Math.min(pier - 0.1, 0.9 + rnd(s) * 0.7), height = width / 2;
+      if (width < 0.5) continue;
+      let t = width / 2 + 0.3 + rnd(s + 1) * Math.max(0, w.len - width - 0.6);
+      if (lay && !low) t = lay.bayW * (1 + Math.floor(rnd(s + 1) * (lay.bays - 1)));
       const cx = w.a[0] + ux * t, cz = w.a[1] + uz * t;
       if (blocked(cx, cz, width / 2)) continue;
-      const y0 = 0.25 + rnd(s + 2) * Math.max(0, 2.5 - height - 0.25);
+      const y0 = low ? 0.15 + rnd(s + 2) * Math.max(0, 0.9 - height) : 0.9 + rnd(s + 2) * 0.8;
       const cell = Math.floor(rnd(s + 3) * COLS * ROWS);
       const u0 = (cell % COLS) / COLS, v1 = 1 - Math.floor(cell / COLS) / ROWS, v0 = v1 - 1 / ROWS;
-      const off = 0.035 + (k % 3) * 0.004;
+      const off = 0.115 + (k % 3) * 0.004;
       const ox = w.nx * off, oz = w.nz * off;
       for (const [a, b] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
         pos.push(cx + ux * a * width / 2 + ox, y0 + b * height, cz + uz * a * width / 2 + oz);

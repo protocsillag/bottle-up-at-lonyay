@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Building, CityData } from '../cityData';
 import { pointInPolygon } from '../collision';
+import { Mesher, WallPen } from '../style/mesher';
+import { PALETTE } from '../style/palette';
+import { surfaceMaterial } from '../style/surface';
 
 // The SPAR shopfront style from reference/lonyay-utca/spar-corner.jpg: an ochre rusticated
 // ground floor with tall round-arched shop windows, black fascia boards with the name in
@@ -53,7 +56,7 @@ function textures() {
   return tex;
 }
 
-export interface SparFront { group: THREE.Group; setClosed(closed: boolean): void; setNight(n: number): void; colliders: { x: number; z: number; w: number; d: number; rot: number }[]; }
+export interface SparFront { group: THREE.Group; setClosed(closed: boolean): void; setNight(n: number): void; colliders: { x: number; z: number; w: number; d: number; rot: number }[]; /** The green kerb posts. */ posts: THREE.Object3D[]; }
 
 /** door: the middle arch is the shop's glazed entrance (the walk-in City Spar). */
 export function buildSparFront(d: { x: number; z: number; facing: number }, arches = 3, door = false): SparFront {
@@ -62,50 +65,76 @@ export function buildSparFront(d: { x: number; z: number; facing: number }, arch
   g.position.set(d.x, 0, d.z);
   g.rotation.y = d.facing;
   const W = 3.0; // arch spacing
-  const total = arches * W;
-  const ochre = new THREE.MeshLambertMaterial({ color: 0xc9a96a });
-  const stone = new THREE.MeshLambertMaterial({ color: 0xc8b8a8 });
-  // Rusticated ochre surround and a pinkish stone plinth.
-  const front = new THREE.Mesh(new THREE.BoxGeometry(total + 0.6, 4.6, 0.25).translate(0, 2.3, 0.86), ochre);
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(total + 0.7, 0.7, 0.32).translate(0, 0.35, 0.82), stone);
-  g.add(front, plinth);
-  const glass = new THREE.MeshLambertMaterial({ color: 0x2a3540, emissive: 0xfff2d8, emissiveIntensity: 0.12 });
+  const total = arches * W, R = 1.05, spring = 2.85, top = 4.6;
+  const glass = new THREE.MeshLambertMaterial({ color: 0x2f4c63, emissive: 0xfff2d8, emissiveIntensity: 0.12 });
   const black = new THREE.MeshLambertMaterial({ color: 0x151515 });
   const grilleMat = new THREE.MeshLambertMaterial({ map: t.grille, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide });
   const grilles: THREE.Mesh[] = [];
+  // Ochre rusticated arcade on a pink stone plinth. The pen draws outward along −z from the
+  // wall at z = 1; the front plane is `out` further on.
+  const mesher = new Mesher(), out = 0.24, pen = new WallPen(mesher, [0, 1 - out], 1, 0, 0, -1);
+  const ochre = new THREE.Color('#ecc983'), pink = new THREE.Color('#dfa795'), cream = new THREE.Color('#fbf1da'), H = total / 2 + 0.3;
+  const middle = (i: number) => -total / 2 + W / 2 + i * W, isDoor = (i: number) => door && i === Math.floor(arches / 2);
   for (let i = 0; i < arches; i++) {
-    const x = -total / 2 + W / 2 + i * W;
+    const x = middle(i), a = i ? x - W / 2 : -H, b = i < arches - 1 ? x + W / 2 : H, sill = isDoor(i) ? 0 : 0.7, n = 18;
+    pen.face(a, x - R, 0, top, 0, 'plaster', ochre);
+    pen.face(x + R, b, 0, top, 0, 'plaster', ochre);
+    pen.face(x - R, x + R, 0, sill, 0, 'plaster', ochre);
+    for (const k of [-1, 1]) pen.poly([[x + k * R, sill, 0], [x + k * R, spring, 0], [x + k * R, spring, -out], [x + k * R, sill, -out]], [-k, 0, 0], 'plaster', ochre, [0.95, 0.95, 0.6, 0.6]);
+    for (let j = 0; j < n; j++) {
+      const A = (Math.PI * j) / n, B = (Math.PI * (j + 1)) / n, M = (A + B) / 2, P = (q: number) => [x + Math.cos(q) * R, spring + Math.sin(q) * R] as const;
+      pen.poly([[...P(A), 0], [P(A)[0], top, 0], [P(B)[0], top, 0], [...P(B), 0]], [0, 0, 1], 'plaster', ochre);
+      pen.poly([[...P(A), 0], [...P(B), 0], [...P(B), -out], [...P(A), -out]], [-Math.cos(M), -Math.sin(M), 0], 'plaster', ochre, [0.85, 0.85, 0.5, 0.5]);
+    }
+    pen.arc(x, spring, R, R + 0.32, 0, 0.07, 0, Math.PI, 11, 'plaster', ochre.clone().multiplyScalar(1.04), 0.03);
+    pen.box(x - 0.13, x + 0.13, spring + R - 0.05, spring + R + 0.4, 0, 0.13, 'trim', cream, 0.03);
+    // Rusticated stones up the piers.
+    for (const [p, q] of [[a, x - R], [x + R, b]]) {
+      for (let r = 0; r < 5; r++) pen.box(p + 0.015, q - 0.015, 0.76 + r * 0.42, 1.15 + r * 0.42, 0, 0.055, 'plaster', ochre.clone().multiplyScalar(0.96 + 0.05 * ((r * 7 + i * 3) % 3)), 0.03);
+      pen.box(p, q, 0, 0.7, 0, 0.1, 'stone', pink, 0.02);
+    }
+    if (!isDoor(i)) {
+      pen.box(x - R, x + R, 0, 0.62, 0, 0.1, 'stone', pink, 0.02);
+      pen.box(x - R - 0.05, x + R + 0.05, 0.62, 0.72, -out, 0.15, 'soft', PALETTE.iron, 0.02);
+      for (const u of [-0.035, R - 0.06, -R]) pen.box(x + u, x + u + 0.06, 0.7, spring, -out, -out + 0.09, 'trim', cream);
+    }
+    pen.arc(x, spring, R - 0.06, R, -out, -out + 0.09, 0, Math.PI, 16, 'trim', cream);
+  }
+  pen.sweep(-H, H, [[0, top - 0.1], [0.08, top - 0.08], [0.16, top], [0.16, top + 0.06], [-out, top + 0.1]], 'trim', cream);
+  for (const s of [-1, 1]) pen.poly([[s * H, 0, 0], [s * H, 0, -out], [s * H, top, -out], [s * H, top, 0]], [s, 0, 0], 'plaster', ochre);
+  const arcade = new THREE.Mesh(mesher.geometry(), surfaceMaterial);
+  arcade.receiveShadow = true;
+  g.add(arcade);
+  for (let i = 0; i < arches; i++) {
+    const x = middle(i);
     // Tall round-arched shop window.
     const s = new THREE.Shape();
-    s.moveTo(-1.05, 0.7); s.lineTo(-1.05, 3.1); s.absarc(0, 3.1, 1.05, Math.PI, 0, true); s.lineTo(1.05, 0.7); s.lineTo(-1.05, 0.7);
-    const win = new THREE.Mesh(new THREE.ShapeGeometry(s), glass);
-    win.position.set(x, 0, 0.72);
+    const y0 = isDoor(i) ? 0 : 0.7;
+    s.moveTo(-R, y0); s.lineTo(-R, spring); s.absarc(0, spring, R, Math.PI, 0, true); s.lineTo(R, y0); s.lineTo(-R, y0);
+    const win = new THREE.Mesh(new THREE.ShapeGeometry(s, 16), glass);
+    win.position.set(x, 0, 0.97);
     win.rotation.y = Math.PI;
     g.add(win);
-    if (door && i === Math.floor(arches / 2)) g.add(entrance(x));
+    if (isDoor(i)) { const e = entrance(x); e.position.z = 0.14; g.add(e); }
     // Black fascia board across the arch with the name.
-    const fascia = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.5), new THREE.MeshLambertMaterial({ map: t.fascia, emissive: 0xffffff, emissiveMap: t.fascia, emissiveIntensity: 0.2 }));
-    fascia.position.set(x, 3.0, 0.7);
-    fascia.rotation.y = Math.PI;
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.5, 0.05), [black, black, black, black, black, new THREE.MeshLambertMaterial({ map: t.fascia, emissive: 0xffffff, emissiveMap: t.fascia, emissiveIntensity: 0.2 })]);
+    fascia.position.set(x, 2.98, 0.8);
     g.add(fascia);
     // Lattice grille over the lower window, down when the shop is shut.
-    const gr = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.3), grilleMat.clone());
+    const gr = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), grilleMat.clone());
     (gr.material as THREE.MeshLambertMaterial).map = t.grille.clone();
-    (gr.material as THREE.MeshLambertMaterial).map!.repeat.set(2.1 / 0.6, 2.3 / 0.6);
+    (gr.material as THREE.MeshLambertMaterial).map!.repeat.set(2.1 / 0.3, 2.1 / 0.3);
     (gr.material as THREE.MeshLambertMaterial).map!.needsUpdate = true;
-    gr.position.set(x, 1.85, 0.68);
+    gr.position.set(x, 1.72, 0.79);
     gr.rotation.y = Math.PI;
     gr.visible = false;
     grilles.push(gr);
     g.add(gr);
-    if (door && i === Math.floor(arches / 2)) continue;
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.12, 0.3).translate(x, 0.66, 0.6), black);
-    g.add(sill);
   }
   // Red neon script above the arches.
   const neonMat = new THREE.MeshBasicMaterial({ map: t.neon, transparent: true, depthWrite: false, color: 0xb03028 });
   const neon = new THREE.Mesh(new THREE.PlaneGeometry(total * 0.9, (total * 0.9) / 8), neonMat);
-  neon.position.set(0, 4.25, 0.5);
+  neon.position.set(0, 5.02, 0.52);
   neon.rotation.y = Math.PI;
   g.add(neon);
   // Round sign on a bracket at the end.
@@ -117,20 +146,21 @@ export function buildSparFront(d: { x: number; z: number; facing: number }, arch
   // Hydrant and short green bollards at the kerb.
   const red = new THREE.MeshLambertMaterial({ color: 0xb8262c });
   const hyd = new THREE.Group();
-  hyd.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.8, 10).translate(0, 0.4, 0), red));
-  hyd.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 6).translate(0, 0.82, 0), red));
-  hyd.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.36, 6).rotateZ(Math.PI / 2).translate(0, 0.6, 0), red));
+  hyd.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.95, 18).translate(0, 0.325, 0), red));
+  hyd.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 10).translate(0, 0.82, 0), red));
+  hyd.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.36, 12).rotateZ(Math.PI / 2).translate(0, 0.6, 0), red));
   hyd.position.set(total / 2 + 0.6, 0, -2.6);
   g.add(hyd);
   const green = new THREE.MeshLambertMaterial({ color: 0x1f4a32 });
-  const colliders: SparFront['colliders'] = [];
+  const colliders: SparFront['colliders'] = [], posts: THREE.Object3D[] = []; // the posts reach down to the lowered road
   const toW = (lx: number, lz: number) => ({ x: d.x + lx * Math.cos(d.facing) + lz * Math.sin(d.facing), z: d.z - lx * Math.sin(d.facing) + lz * Math.cos(d.facing) });
   for (let i = 0; i < 4; i++) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.75, 8).translate(0, 0.375, 0), green);
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 14).translate(0, 0.3, 0), green);
     const lx = -total / 2 + i * 1.6;
     if (door && Math.abs(lx) < 1.3) continue; // keep the entrance clear
     b.position.set(lx, 0, -2.7);
     g.add(b);
+    posts.push(b);
     const w = toW(lx, -2.7);
     colliders.push({ x: w.x, z: w.z, w: 0.2, d: 0.2, rot: 0 });
   }
@@ -140,6 +170,7 @@ export function buildSparFront(d: { x: number; z: number; facing: number }, arch
   return {
     group: g,
     colliders,
+    posts,
     setClosed(closed) { for (const gr of grilles) gr.visible = closed; glass.emissiveIntensity = closed ? 0.02 : 0.12; },
     setNight(n) { neonMat.color.setRGB(0.69 + 0.31 * n, 0.19 + 0.2 * n, 0.16 + 0.15 * n); },
   };

@@ -6,6 +6,7 @@ import { colored, signTexture } from './common';
 import { merge } from '../items/models';
 import { streetFacades, type Facade } from './lonyay';
 import { firewallTexture } from './raday';
+import { groundY } from '../style/roadField';
 
 // Erkel utca and Török Pál utca from Alex's photos (reference/erkel-torok-pal-utca/):
 // yellow shared-lane bike symbols with double chevrons, ball-top bollards along the
@@ -209,7 +210,7 @@ export function buildErkel(city: CityData, place: Placement, prep: ErkelPrep): E
         // Right-hand lane, chevrons pointing the way of travel.
         const off = 1.6 * dir;
         const x = ax + ux * (t + (dir < 0 ? 6 : 0)) - uz * off, z = az + uz * (t + (dir < 0 ? 6 : 0)) + ux * off;
-        marks.push(new THREE.Matrix4().makeRotationY(Math.atan2(-ux * dir, -uz * dir)).setPosition(x, 0.064, z));
+        marks.push(new THREE.Matrix4().makeRotationY(Math.atan2(-ux * dir, -uz * dir)).setPosition(x, groundY(x, z) + 0.012, z));
       }
       // Black ball-top bollards along both kerbs, in short rows.
       for (let t = 4; t < len - 4; t += 2.2) {

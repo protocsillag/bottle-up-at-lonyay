@@ -5,7 +5,7 @@ import type { Interactable } from '../player/Interaction';
 import { MOHU, SHOP_OPEN } from '../state/balance';
 import { MachineModel, MACHINE_D } from '../minigames/mohu/MachineModel';
 import { CharacterModel } from '../player/CharacterModel';
-import { cosmetic, randomColors } from '../npc/looks';
+import { cosmetic, casualClothes, randomColors } from '../npc/looks';
 import { binGeometry } from './items/models';
 
 // The two return points: SPAR at Kinizsi/Ráday and Aldi in the Central Market Hall.
@@ -127,7 +127,7 @@ export class ReturnPoints {
 
   private spawnPerson(p: ReturnPoint, i: number) {
     const kind = cosmetic.pick(PROPS);
-    const model = new CharacterModel(randomColors(cosmetic), { hat: kind === 'trolley' ? 'flatcap' : kind === 'sack' ? 'beanie' : 'none' });
+    const model = new CharacterModel(randomColors(cosmetic), casualClothes({ hat: kind === 'trolley' ? 'flatcap' : kind === 'sack' ? 'beanie' : 'none' }));
     const prop = propMesh(kind);
     const lx = i === 0 ? 0.42 : -0.42;
     model.root.position.set(lx, 0, -0.75);

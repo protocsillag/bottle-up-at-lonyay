@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { bush } from '../style/plants';
+import { cutAtKerb } from '../style/ground';
 import type { CityData, Vec2 } from '../cityData';
 import type { Placement } from '../placement';
 import { pointInPolygon } from '../collision';
@@ -170,12 +172,12 @@ export function buildBakats(city: CityData, place: Placement): Bakats {
       }
       g.fillStyle = '#d8d0c0'; g.beginPath(); g.arc(256, 256, 18, 0, Math.PI * 2); g.fill();
     });
-    const plaza = new THREE.Mesh(new THREE.CircleGeometry(R, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: pave, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }));
+    const plaza = new THREE.Mesh(new THREE.CircleGeometry(R, 40).rotateX(-Math.PI / 2), cutAtKerb(new THREE.MeshLambertMaterial({ map: pave, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 })));
     plaza.position.set(cx, 0.045, cz);
     plaza.receiveShadow = true;
     group.add(plaza);
     // Pale curving paths from the plaza out to the corners of the square.
-    const pathMat = new THREE.MeshLambertMaterial({ color: 0xd8d2c4, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 });
+    const pathMat = cutAtKerb(new THREE.MeshLambertMaterial({ color: 0xe0d6c0, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 }));
     for (const [x, z] of ring) {
       const len = Math.hypot(x - cx, z - cz);
       const ux = (x - cx) / len, uz = (z - cz) / len;
@@ -222,7 +224,7 @@ export function buildBakats(city: CityData, place: Placement): Bakats {
         for (let i = 0; i < 5; i++) parts.push(colored(new THREE.ConeGeometry(0.35, 1.3, 5).translate(jx + Math.cos(i * 1.3) * 0.7, 0.65, jz + Math.sin(i * 1.3) * 0.7), i % 2 ? 0xc8b878 : 0xa8a060));
       } else if (k % 3 === 1) {
         parts.push(colored(new THREE.CylinderGeometry(0.06, 0.08, 2.6, 6).translate(jx, 1.3, jz), 0x7a6a52));
-        parts.push(colored(new THREE.IcosahedronGeometry(1.0, 0).translate(jx, 3.1, jz), 0x6a9a44));
+        parts.push(colored(bush(1.0).translate(jx, 3.1, jz), 0x6a9a44));
         colliders.push({ x: jx, z: jz, w: 0.3, d: 0.3, rot: 0 });
       }
     }

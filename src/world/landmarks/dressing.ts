@@ -4,7 +4,8 @@ import type { Placement, Spot } from '../placement';
 import { pointInPolygon } from '../collision';
 import { merge } from '../items/models';
 import { colored, obb, signTexture, zsolnayTexture } from './common';
-import { buildTrees } from '../buildCity';
+import { buildPlanters, buildTrees } from '../style/plants';
+import { groundY } from '../style/roadField';
 
 // Street dressing and the smaller landmarks: Ráday utca's café terraces, Lónyay utca's
 // kerb trees, Nehru part, the Bakáts tér church tower, the museum's Zsolnay roof,
@@ -104,10 +105,9 @@ export function buildDressing(city: CityData, place: Placement): Dressing {
   // ---------------------------------------------------------------- Lónyay utca: kerb trees, crate planters, markings
   {
     // reference/lonyay-utca: wooden crate planters with shrubs or young trees along the
-    // kerb every 15–20 m, young street trees in some stretches, double yellow kerb lines
-    // and a painted bike symbol in the lane.
+    // kerb every 15–20 m, young street trees in some stretches and a painted bike symbol in
+    // the lane (the double yellow kerb lines are part of the asphalt, style/ground.ts).
     const trees: Vec2[] = [], crates: THREE.Matrix4[] = [], bikes: THREE.Matrix4[] = [];
-    const lines: Part[] = [];
     let k = 0;
     for (const r of city.roads.filter((r) => r.name === 'Lónyay utca' && r.kind === 'road')) {
       for (let i = 0; i < r.pts.length - 1; i++) {
@@ -123,29 +123,10 @@ export function buildDressing(city: CityData, place: Placement): Dressing {
           else crates.push(at(x, z, ry));
           colliders.push({ x, z, w: 1.0, d: 1.0, rot: ry });
         }
-        // Double yellow lines along both kerbs (in the road, just off the kerb).
-        for (const sd of [-1, 1]) for (const o of [0.25, 0.4]) {
-          const cx = (ax + bx2) / 2 - uz * (r.w / 2 - o) * sd, cz = (az + bz) / 2 + ux * (r.w / 2 - o) * sd;
-          lines.push(colored(new THREE.BoxGeometry(0.08, 0.01, len).rotateY(ry).translate(cx, 0.062, cz), 0xd8b020));
-        }
-        for (let t = 20; t < len - 10; t += 45) bikes.push(new THREE.Matrix4().makeRotationY(ry).setPosition(ax + ux * t, 0.063, az + uz * t));
+        for (let t = 20; t < len - 10; t += 45) bikes.push(new THREE.Matrix4().makeRotationY(ry).setPosition(ax + ux * t, groundY(ax + ux * t, az + uz * t) + 0.012, az + uz * t));
       }
     }
-    const tg = buildTrees(trees);
-    // Kerb trees are young: shrink each instance.
-    for (const im of tg.children as THREE.InstancedMesh[]) {
-      const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
-      for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); m.decompose(p, q, sc); sc.multiplyScalar(0.6); im.setMatrixAt(i, m.compose(p, q, sc)); }
-    }
-    group.add(tg);
-    const crate: Part[] = [];
-    for (let i = 0; i < 4; i++) bx(crate, 1.0, 0.16, 0.6, 0, 0.1 + i * 0.18, 0, i % 2 ? 0x7a6a56 : 0x8a7860);
-    bx(crate, 0.9, 0.05, 0.5, 0, 0.72, 0, 0x3a2f22);
-    crate.push(colored(new THREE.IcosahedronGeometry(0.42, 0).scale(1.1, 0.8, 0.7).translate(0, 0.98, 0), 0x4f7a39));
-    crate.push(colored(new THREE.CylinderGeometry(0.03, 0.04, 1.2, 5).translate(0.25, 1.2, 0), 0x5a4636));
-    crate.push(colored(new THREE.IcosahedronGeometry(0.35, 0).translate(0.25, 1.9, 0), 0x3f6f34));
-    group.add(instanced(merge(crate), crates));
-    if (lines.length) { const lm = new THREE.Mesh(merge(lines), new THREE.MeshLambertMaterial({ vertexColors: true })); lm.receiveShadow = true; group.add(lm); }
+    group.add(buildTrees(trees, 0.72), buildPlanters(crates)); // the kerb trees are young
     // Bike symbol: a yellow painted pictogram on the asphalt.
     const c = document.createElement('canvas');
     c.width = 128; c.height = 256;

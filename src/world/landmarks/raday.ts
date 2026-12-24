@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { bush } from '../style/plants';
+import { cutAtKerb } from '../style/ground';
 import type { Building, CityData, Vec2 } from '../cityData';
 import { BuildingIndex, type Placement, type Spot } from '../placement';
 import { pointInPolygon } from '../collision';
@@ -215,7 +217,7 @@ export function buildRaday(city: CityData, place: Placement, prep: RadayPrep, op
 
   // ---- Paving: beige diagonal tiles wall to wall, a grey block drive strip, steel channels.
   const vertex = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const paveMat = (map: THREE.Texture, off: number) => new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: -off, polygonOffsetUnits: -off * 4 });
+  const paveMat = (map: THREE.Texture, off: number) => cutAtKerb(new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: -off, polygonOffsetUnits: -off * 4 }));
   const beige = beigeTiles(), grey = greyBlocks();
   const steel: THREE.BufferGeometry[] = [];
   for (const r of roads) {
@@ -236,7 +238,7 @@ export function buildRaday(city: CityData, place: Placement, prep: RadayPrep, op
       }
     }
   }
-  const steelMesh = new THREE.Mesh(merge(steel), new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -28 }));
+  const steelMesh = new THREE.Mesh(merge(steel), cutAtKerb(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -28 })));
   steelMesh.receiveShadow = true;
   group.add(steelMesh);
 
@@ -263,7 +265,7 @@ export function buildRaday(city: CityData, place: Placement, prep: RadayPrep, op
   }
   const bollardGeo = merge([
     colored(new THREE.CylinderGeometry(0.09, 0.11, 0.8, 7, 1, true).translate(0, 0.4, 0), 0x1f3a2c),
-    colored(new THREE.SphereGeometry(0.1, 7, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.8, 0), 0x1f3a2c),
+    colored(new THREE.SphereGeometry(0.1, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.8, 0), 0x1f3a2c),
     colored(new THREE.CylinderGeometry(0.115, 0.115, 0.04, 7, 1, true).translate(0, 0.66, 0), 0x2a4a38),
   ]);
   const bollardMesh = new THREE.InstancedMesh(bollardGeo, vertex, bollards.length);
@@ -343,7 +345,7 @@ export function buildRaday(city: CityData, place: Placement, prep: RadayPrep, op
       // Tall black pots with oleanders at the outer corners.
       for (const s of [-1, 1]) {
         bx(deck, 0.4, 0.7, 0.4, s * (W / 2 - 0.3), 0.35, D - 0.35, 0x1d1d1d, m);
-        const o = colored(new THREE.IcosahedronGeometry(0.42, 0).scale(1, 1.4, 1).translate(s * (W / 2 - 0.3), 1.2, D - 0.35), (h + s) % 3 ? 0x3f7a3a : 0x4a8a44);
+        const o = colored(bush(0.42).scale(1, 1.4, 1).translate(s * (W / 2 - 0.3), 1.2, D - 0.35), (h + s) % 3 ? 0x3f7a3a : 0x4a8a44);
         o.applyMatrix4(m); deck.push(o);
         const fl = colored(new THREE.IcosahedronGeometry(0.12, 0).translate(s * (W / 2 - 0.3) + 0.15, 1.45, D - 0.25), 0xe86a9a);
         fl.applyMatrix4(m); deck.push(fl);
@@ -359,7 +361,7 @@ export function buildRaday(city: CityData, place: Placement, prep: RadayPrep, op
           const c = HEX[(row * 3 + col * 2 + k) % HEX.length];
           const hexG = colored(new THREE.CylinderGeometry(0.3, 0.3, 0.3, 6, 1).rotateZ(Math.PI / 2).rotateX(Math.PI / 6).translate(W / 2 + 0.2, hy, hz), c);
           hexG.applyMatrix4(m); deck.push(hexG);
-          if ((row + col) % 3 === 0) { const pl = colored(new THREE.IcosahedronGeometry(0.2, 0).translate(W / 2 + 0.2, hy + 0.05, hz), 0x4f8a3a); pl.applyMatrix4(m); deck.push(pl); }
+          if ((row + col) % 3 === 0) { const pl = colored(bush(0.2).translate(W / 2 + 0.2, hy + 0.05, hz), 0x4f8a3a); pl.applyMatrix4(m); deck.push(pl); }
         }
         const p = new THREE.Vector3(W / 2 + 0.2, 0, D / 2).applyMatrix4(m);
         colliders.push({ x: p.x, z: p.z, w: 0.4, d: D, rot });
@@ -598,7 +600,7 @@ export function buildLot(lot: Lot, place: Placement) {
     }
     for (let i = 0; i < 26; i++) {
       const [wx, wz] = pick((i * 0.53 + 0.07) % 1);
-      parts.push(colored(new THREE.IcosahedronGeometry(0.35 + (i % 3) * 0.12, 0).scale(1, 0.6, 1).translate(wx, 0.15, wz), i % 2 ? 0x5a7a3a : 0x6a8a44));
+      parts.push(colored(bush(0.35 + (i % 3) * 0.12).scale(1, 0.6, 1).translate(wx, 0.15, wz), i % 2 ? 0x5a7a3a : 0x6a8a44));
     }
     const [tx, tz] = pick(0.8);
     for (let i = 0; i < 4; i++) parts.push(colored(new THREE.TorusGeometry(0.33, 0.12, 6, 12).rotateX(Math.PI / 2).translate(tx, 0.12 + i * 0.22, tz), 0x1d1d1d));
@@ -653,7 +655,7 @@ export function buildLot(lot: Lot, place: Placement) {
     const [px, pz] = W(t, lot.fence - 0.9);
     if (!place.free(px, pz, 0.6)) continue;
     parts.push(colored(new THREE.BoxGeometry(1.4, 0.85, 1.0).rotateY(rot).translate(px, 0.425, pz), 0x24402c));
-    parts.push(colored(new THREE.IcosahedronGeometry(0.55, 0).scale(1.2, 0.9, 0.9).translate(px, 1.15, pz), 0x4f7a3a));
+    parts.push(colored(bush(0.55).scale(1.2, 0.9, 0.9).translate(px, 1.15, pz), 0x4f7a3a));
     colliders.push({ x: px, z: pz, w: 1.4, d: 1.0, rot });
   }
   for (let i = 0; i < 3; i++) {

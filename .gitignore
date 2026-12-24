@@ -6,3 +6,4 @@ tools/osm/raw/
 tools/voice/models/
 server/node_modules/
 server/.wrangler/
+__pycache__/

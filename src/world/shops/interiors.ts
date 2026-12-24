@@ -4,7 +4,7 @@ import { CollisionWorld } from '../collision';
 import { merge } from '../items/models';
 import { signTexture } from '../landmarks/common';
 import { CharacterModel } from '../../player/CharacterModel';
-import { cosmetic, randomColors } from '../../npc/looks';
+import { cosmetic, casualClothes, randomColors } from '../../npc/looks';
 
 // Walk-in interiors for the two return points. Like courtyards they live far from the
 // map with their own collision; the door is at local (0, 0) and the room extends to −z.
@@ -236,7 +236,7 @@ export function buildHall(origin: Vec2): ShopInterior {
 
 function addPeople(group: THREE.Group, spots: [number, number, number][]) {
   for (const [x, z, h] of spots) {
-    const m = new CharacterModel(randomColors(cosmetic), { hat: cosmetic.pick(['none', 'none', 'flatcap', 'beanie'] as const), prop: Math.random() < 0.4 ? 'bag' : undefined });
+    const m = new CharacterModel(randomColors(cosmetic), casualClothes({ hat: cosmetic.pick(['none', 'none', 'flatcap', 'beanie'] as const), prop: Math.random() < 0.4 ? 'bag' : undefined }));
     m.root.position.set(x, 0, z);
     m.root.rotation.y = h;
     m.animate(0.016, 0, false, false, 0);

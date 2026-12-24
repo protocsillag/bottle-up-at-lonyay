@@ -18,7 +18,7 @@ const RADIUS = 0.4;
 export type HazmesterEvent = 'spotted' | 'caught' | null;
 
 export class Hazmester {
-  readonly model = new CharacterModel(HAZMESTER_COLORS, { hat: 'none', prop: 'broom', width: 1.25 });
+  readonly model = new CharacterModel(HAZMESTER_COLORS, { hat: 'none', hairStyle: 'short', face: 'moustache', bottomsStyle: 'tracksuit', shoesStyle: 'slippers', top: 'hoodie', prop: 'broom', width: 1.25 });
   readonly pos = new THREE.Vector3();
   heading = 0;
   chasing = false;

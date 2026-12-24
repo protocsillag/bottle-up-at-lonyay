@@ -77,7 +77,7 @@ export function buildStreetSigns(city: CityData) {
             let nx = uz, nz = -ux;
             const px = v[0] + ux * 1.3, pz = v[1] + uz * 1.3;
             if (pointInPolygon(px + nx * 0.2, pz + nz * 0.2, ring)) { nx = -nx; nz = -nz; }
-            best = { d, x: px + nx * 0.04, z: pz + nz * 0.04, nx, nz };
+            best = { d, x: px + nx * 0.1, z: pz + nz * 0.1, nx, nz };
           }
         }
       }

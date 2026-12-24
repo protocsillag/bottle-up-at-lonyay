@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bush } from '../style/plants';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Low-poly models for items and their containers, built in code.
@@ -63,7 +64,7 @@ export function binGeometry() {
 export function planterGeometry() {
   return merge([
     colored(new THREE.BoxGeometry(1.1, 0.55, 0.7).translate(0, 0.275, 0), 0x9c968b),
-    colored(new THREE.IcosahedronGeometry(0.5, 0).scale(1, 0.7, 0.7).translate(0, 0.8, 0), 0x55803e),
+    colored(bush(0.5).scale(1, 0.7, 0.7).translate(0, 0.8, 0), 0x55803e),
   ]);
 }
 

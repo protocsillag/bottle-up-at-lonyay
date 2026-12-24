@@ -5,13 +5,15 @@ import type { Placement } from '../world/placement';
 import { merge } from '../world/items/models';
 import { hourIn, hourOf } from '../state/time';
 import { cosmetic, randomColors } from './looks';
-import type { CharacterColors } from '../player/CharacterModel';
+import { CharacterModel, type CharacterColors, type CharacterOptions } from '../player/CharacterModel';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { pointInPolygon } from '../world/collision';
+import { groundY } from '../world/style/roadField';
 
-// Pedestrians, drawn with one InstancedMesh per body part (11 parts + props) so the
-// whole crowd costs about 20 draw calls. Walkers follow the road graph on the pavement;
-// bar crowds stand on Ráday utca at night, picnickers sit on the Nehru part lawn in
-// the evening, and street people sit on benches or push trolleys.
+// Pedestrians: each one is a low-detail CharacterModel (one draw call, built when they come into
+// view). Walkers follow the road graph on the pavement; bar crowds stand on Ráday utca at night,
+// picnickers sit on the Nehru part lawn in the evening, and street people sit on benches or push
+// trolleys.
 
 export type NpcType = 'commuter' | 'tourist' | 'student' | 'pensioner' | 'dogwalker' | 'bar' | 'picnic' | 'street' | 'warden';
 type Prop = 'none' | 'phone' | 'backpack' | 'trolley' | 'dog' | 'cart' | 'bottle' | 'bag';
@@ -21,6 +23,9 @@ export interface Npc {
   type: NpcType;
   colors: CharacterColors;
   hat: boolean;
+  /** Clothes and hair; the model is built from them when first drawn. */
+  look: CharacterOptions;
+  model: CharacterModel | null;
   prop: Prop;
   mode: Mode;
   x: number; z: number; heading: number;
@@ -34,15 +39,10 @@ export interface Npc {
 }
 
 const MAX = 60;
-const HIP_Y = 0.92;
 const SPAWN_MIN = 45, SPAWN_MAX = 115, DESPAWN = 150;
 
-function part(w: number, h: number, d: number, y: number, z = 0) {
-  const g = new THREE.BoxGeometry(w, h, d).translate(0, y, z);
-  g.deleteAttribute('uv');
-  return g;
-}
 function colored(g: THREE.BufferGeometry, color: number) {
+  g.deleteAttribute('uv');
   const c = new THREE.Color(color);
   const n = g.attributes.position.count;
   const arr = new Float32Array(n * 3);
@@ -51,42 +51,29 @@ function colored(g: THREE.BufferGeometry, color: number) {
   return g;
 }
 
-// Body part geometries in their pivot frames (same proportions as CharacterModel).
-const PARTS = {
-  torso: () => merge([part(0.44, 0.62, 0.26, 0.28), part(0.46, 0.14, 0.28, -0.04), part(0.3, 0.06, 0.22, 0.6)]),
-  hips: () => part(0.36, 0.16, 0.22, HIP_Y + 0.04),
-  head: () => merge([part(0.24, 0.27, 0.25, 0.16), part(0.05, 0.06, 0.05, 0.13, -0.14), part(0.1, 0.06, 0.1, 0.02)]),
-  hair: () => part(0.26, 0.1, 0.27, 0.2, 0.01),
-  hat: () => merge([part(0.27, 0.12, 0.27, 0.31), part(0.28, 0.04, 0.28, 0.24)]),
-  armU: () => part(0.11, 0.3, 0.11, -0.15),
-  armL: () => part(0.1, 0.28, 0.1, -0.14),
-  hand: () => part(0.08, 0.09, 0.09, -0.3),
-  legU: () => part(0.15, 0.44, 0.15, -0.22),
-  legL: () => part(0.135, 0.4, 0.135, -0.2),
-  shoe: () => part(0.13, 0.08, 0.26, -0.42, -0.05),
-};
-type PartName = keyof typeof PARTS;
-
-const PROPS: Record<Exclude<Prop, 'none'>, () => THREE.BufferGeometry> = {
-  phone: () => colored(part(0.08, 0.14, 0.02, -0.36, -0.04), 0x111111),
-  backpack: () => merge([colored(part(0.32, 0.4, 0.16, 0.3, 0.21), 0x2f5a8a), colored(part(0.26, 0.12, 0.05, 0.16, 0.3), 0x24486e)]),
-  bottle: () => merge([colored(part(0.06, 0.18, 0.06, -0.42), 0x3d6b2a), colored(part(0.025, 0.07, 0.025, -0.3), 0x3d6b2a)]),
-  bag: () => colored(part(0.26, 0.3, 0.12, -0.48), 0xe8e2d0),
+type HeldProp = 'phone' | 'bottle' | 'trolley' | 'cart';
+const PROPS: Record<HeldProp, () => THREE.BufferGeometry> = {
+  phone: () => colored(new RoundedBoxGeometry(0.075, 0.145, 0.012, 2, 0.006), 0x111111),
+  bottle: () => colored(new THREE.LatheGeometry(BOTTLE.map(([r, y]) => new THREE.Vector2(r, y)), 10), 0x2f7a3a),
   trolley: () => merge([
-    colored(part(0.32, 0.5, 0.22, 0.42), 0x7a2a2a), colored(part(0.34, 0.05, 0.24, 0.45), 0x2a4a7a),
-    colored(part(0.02, 0.6, 0.02, 0.95), 0x333333), colored(part(0.04, 0.16, 0.16, 0.08, 0.08), 0x222222),
-  ]).translate(0.32, 0, 0.45),
-  dog: () => merge([
-    colored(part(0.18, 0.18, 0.5, 0.36), 0x8a5a2b), colored(part(0.16, 0.16, 0.18, 0.5, -0.3), 0x8a5a2b),
-    colored(part(0.06, 0.06, 0.1, 0.46, -0.42), 0x2a1d15), colored(part(0.04, 0.12, 0.04, 0.5, 0.28), 0x8a5a2b),
-    ...[[-0.06, -0.18], [0.06, -0.18], [-0.06, 0.18], [0.06, 0.18]].map(([x, z]) => colored(part(0.05, 0.28, 0.05, 0.14, z).translate(x, 0, 0), 0x6e4622)),
-  ]).translate(0.55, 0, -0.5),
+    colored(new RoundedBoxGeometry(0.34, 0.52, 0.24, 2, 0.05).translate(0, 0.42, 0), 0x7a2a2a), colored(new RoundedBoxGeometry(0.36, 0.09, 0.26, 2, 0.04).translate(0, 0.68, 0), 0x9a3a34),
+    ...[-0.1, 0.1].map((x) => colored(new THREE.CylinderGeometry(0.009, 0.009, 0.32, 6).translate(x, 0.84, 0.12), 0x55595e)),
+    colored(new THREE.CapsuleGeometry(0.014, 0.2, 3, 8).rotateZ(Math.PI / 2).translate(0, 1.0, 0.12), 0x1c1c1e),
+    ...[-0.16, 0.16].map((x) => colored(new THREE.CylinderGeometry(0.08, 0.08, 0.035, 14).rotateZ(Math.PI / 2).translate(x, 0.08, 0.1), 0x222222)),
+  ]).translate(0.36, 0, 0.42),
   cart: () => merge([
-    colored(part(0.6, 0.45, 0.9, 0.75), 0x9aa0a6), colored(part(0.62, 0.04, 0.04, 1.0, 0.47), 0x555555),
-    colored(part(0.5, 0.35, 0.7, 1.0), 0xd8cfb8), // a sack of collected stuff
-    ...[[-0.26, -0.38], [0.26, -0.38], [-0.26, 0.38], [0.26, 0.38]].map(([x, z]) => colored(part(0.06, 0.12, 0.12, 0.06, z).translate(x, 0, 0), 0x222222)),
+    ...[0.55, 0.68, 0.81, 0.94].flatMap((y) => { const k = 0.82 + (y - 0.55) * 0.45; return [
+      ...[-1, 1].map((s) => colored(new THREE.CylinderGeometry(0.008, 0.008, 0.9 * k, 5).rotateX(Math.PI / 2).translate(0.29 * k * s, y, 0), 0x9aa0a6)),
+      ...[-1, 1].map((s) => colored(new THREE.CylinderGeometry(0.008, 0.008, 0.58 * k, 5).rotateZ(Math.PI / 2).translate(0, y, 0.45 * k * s), 0x9aa0a6))]; }),
+    ...[-0.4, -0.2, 0, 0.2, 0.4].flatMap((z) => [-1, 1].map((s) => colored(new THREE.CylinderGeometry(0.007, 0.007, 0.42, 4).rotateZ(-0.12 * s).translate(0.265 * s, 0.75, z), 0x9aa0a6))),
+    colored(new RoundedBoxGeometry(0.46, 0.03, 0.72, 1, 0.01).translate(0, 0.54, 0), 0x80868c),
+    colored(new THREE.CapsuleGeometry(0.017, 0.56, 3, 8).rotateZ(Math.PI / 2).translate(0, 1.02, 0.5), 0xb23428),
+    colored(new THREE.SphereGeometry(0.3, 10, 8).scale(0.85, 0.75, 1.15).translate(0, 0.9, -0.05), 0x2a5fb4), // a sack of collected stuff
+    colored(new THREE.SphereGeometry(0.17, 8, 6).translate(0.08, 1.1, -0.2), 0xd8cfb8),
+    ...[[-0.22, -0.34], [0.22, -0.34], [-0.22, 0.34], [0.22, 0.34]].flatMap(([x, z]) => [colored(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 12).rotateZ(Math.PI / 2).translate(x, 0.06, z), 0x222222), colored(new THREE.CylinderGeometry(0.01, 0.01, 0.42, 5).translate(x, 0.32, z), 0x80868c)]),
   ]).translate(0, 0, -0.95),
 };
+const BOTTLE: [number, number][] = [[0, -0.1], [0.03, -0.1], [0.031, 0.03], [0.014, 0.075], [0.012, 0.13], [0, 0.13]];
 
 const TYPE_PROPS: Record<NpcType, Prop[]> = {
   commuter: ['none', 'bag', 'none'], tourist: ['phone', 'backpack', 'phone'], student: ['backpack', 'backpack', 'phone'],
@@ -127,8 +114,8 @@ export class Crowd {
   readonly npcs: Npc[] = [];
   /** Cap on visible people (graphics quality). */
   maxNpcs = MAX;
-  private meshes = {} as Record<PartName, THREE.InstancedMesh>;
-  private propMeshes = {} as Record<Exclude<Prop, 'none'>, THREE.InstancedMesh>;
+  private propGeometry = {} as Record<HeldProp, THREE.BufferGeometry>;
+  private propMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
   private groupId = 1;
   private spawnTimer = 0;
   private greetCooldown = 0;
@@ -138,38 +125,16 @@ export class Crowd {
   /** Extra places where evening bar groups stand (the riverside pubs). */
   private barSpots: Vec2[] = [];
   addBarSpots(spots: Vec2[]) { this.barSpots.push(...spots); }
-  private m = Array.from({ length: 8 }, () => new THREE.Matrix4());
-  private tmp = new THREE.Matrix4();
-  private col = new THREE.Color();
 
   constructor(city: CityData, private graph: RoadGraph, place: Placement, private hooks: CrowdHooks) {
     this.group.name = 'crowd';
-    const mat = new THREE.MeshLambertMaterial();
-    const counts: Record<PartName, number> = { torso: 1, hips: 1, head: 1, hair: 1, hat: 1, armU: 2, armL: 2, hand: 2, legU: 2, legL: 2, shoe: 2 };
-    for (const name of Object.keys(PARTS) as PartName[]) {
-      const im = new THREE.InstancedMesh(PARTS[name](), mat, MAX * counts[name]);
-      im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * counts[name] * 3), 3);
-      im.count = 0;
-      im.frustumCulled = false;
-      im.castShadow = true;
-      this.meshes[name] = im;
-      this.group.add(im);
-    }
-    const pmat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    for (const name of Object.keys(PROPS) as Exclude<Prop, 'none'>[]) {
-      const im = new THREE.InstancedMesh(PROPS[name](), pmat, MAX);
-      im.count = 0;
-      im.frustumCulled = false;
-      im.castShadow = true;
-      this.propMeshes[name] = im;
-      this.group.add(im);
-    }
+    for (const k of Object.keys(PROPS) as HeldProp[]) this.propGeometry[k] = PROPS[k]();
     this.benches = city.benches.filter(([x, z]) => pointInPolygon(x, z, city.boundary) && place.free(x, z, 0.3));
     this.radayEdges = graph.edges.map((e, i) => [e, i] as const).filter(([e]) => e.name === 'Ráday utca' && e.road).map(([, i]) => i);
     this.nehruSpots = place.spots.filter((s) => s.zone === 'nehru' && s.green).map((s) => [s.x, s.z] as Vec2);
   }
 
-  reset() { this.npcs.length = 0; this.spawnTimer = 0; }
+  reset() { for (const n of this.npcs) this.release(n); this.npcs.length = 0; this.spawnTimer = 0; this.graph.clearWalks(); }
 
   private make(type: NpcType, x: number, z: number, heading: number, mode: Mode, group = 0): Npc {
     const colors = randomColors(cosmetic);
@@ -179,8 +144,9 @@ export class Crowd {
     if (type === 'warden') { colors.top = 0xd8e02a; colors.bottoms = 0x23262e; colors.hat = 0x23262e; }
     const prop = cosmetic.pick(TYPE_PROPS[type]);
     const speed = TYPE_SPEED[type] * (0.85 + Math.random() * 0.3);
+    const hat = type === 'street' || type === 'pensioner' ? Math.random() < 0.7 : Math.random() < 0.15;
     return {
-      type, colors, hat: type === 'street' || type === 'pensioner' ? Math.random() < 0.7 : Math.random() < 0.15, prop, mode,
+      type, colors, hat, look: clothes(type, hat, prop), model: null, prop, mode,
       x, z, heading, speed, baseSpeed: speed, edge: -1, from: -1, t: 0, phase: Math.random() * 10, timer: 0, group,
       dropTimer: 30 + Math.random() * 300,
     };
@@ -272,13 +238,13 @@ export class Crowd {
     // Despawn far away.
     for (let i = this.npcs.length - 1; i >= 0; i--) {
       const n = this.npcs[i];
-      if (Math.hypot(n.x - px, n.z - pz) > DESPAWN) this.npcs.splice(i, 1);
+      if (Math.hypot(n.x - px, n.z - pz) > DESPAWN) this.release(...this.npcs.splice(i, 1));
     }
     // Remove stationary groups out of their hours.
     for (let i = this.npcs.length - 1; i >= 0; i--) {
       const n = this.npcs[i];
       if ((n.type === 'bar' && !hourIn(h, 18, 3)) || (n.type === 'picnic' && !hourIn(h, 16, 23))) {
-        if (Math.hypot(n.x - px, n.z - pz) > 40) this.npcs.splice(i, 1);
+        if (Math.hypot(n.x - px, n.z - pz) > 40) this.release(...this.npcs.splice(i, 1));
       }
     }
 
@@ -297,7 +263,7 @@ export class Crowd {
     }
 
     for (const n of this.npcs) this.step(n, dt, h, px, pz);
-    if (visible) this.draw();
+    if (visible) this.draw(px, pz);
     this.group.visible = visible;
   }
 
@@ -332,12 +298,14 @@ export class Crowd {
       if (n.timer > 70 + Math.random() * 60) {
         n.timer = 0;
         const s = Math.sin(n.heading), c = Math.cos(n.heading);
-        // Where the dog walks: 0.55 right, 0.5 ahead.
-        this.hooks.dogMess(n.x + c * 0.55 - s * 0.5, n.z - s * 0.55 - c * 0.5);
+        // Where the dog walks: 0.75 left, 0.35 ahead.
+        this.hooks.dogMess(n.x - c * 0.75 - s * 0.35, n.z + s * 0.75 - c * 0.35);
       }
     }
 
-    n.t += n.speed * dt;
+    // The line jumps at street corners: people walk over to it, and wait for themselves.
+    const [gx, gz] = this.graph.point(n.edge, n.from, n.t);
+    if (Math.hypot(gx - n.x, gz - n.z) < 0.6) n.t += n.speed * dt;
     const E = this.graph.edges[n.edge];
     if (n.t >= E.len) {
       // Next edge at the far node: anything but straight back, unless it is a dead end.
@@ -350,97 +318,103 @@ export class Crowd {
       if (n.t > this.graph.edges[next].len) n.t = 0;
     }
     const [x, z, hd] = this.graph.point(n.edge, n.from, n.t);
-    n.x = x; n.z = z;
-    let diff = hd - n.heading;
+    const dx = x - n.x, dz = z - n.z, gap = Math.hypot(dx, dz), go = Math.min(gap, n.speed * 1.4 * dt);
+    if (gap > 1e-4) { n.x += (dx / gap) * go; n.z += (dz / gap) * go; }
+    let diff = (gap > 0.6 ? Math.atan2(-dx, -dz) : hd) - n.heading;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     n.heading += diff * Math.min(1, dt * 6);
     n.phase += (n.speed / 1.25) * Math.PI * dt;
   }
 
-  private draw() {
-    const counts = {} as Record<PartName, number>;
-    for (const k of Object.keys(this.meshes) as PartName[]) counts[k] = 0;
-    const pcount = {} as Record<string, number>;
-    for (const k of Object.keys(this.propMeshes)) pcount[k] = 0;
-    const [root, torso, head, arm, low, leg, lowLeg] = this.m;
-    const t = this.tmp;
-    const put = (name: PartName, mat: THREE.Matrix4, color: number) => {
-      const im = this.meshes[name];
-      const i = counts[name]++;
-      im.setMatrixAt(i, mat);
-      im.setColorAt(i, this.col.setHex(color));
-    };
-    const putProp = (name: Exclude<Prop, 'none'>, mat: THREE.Matrix4) => {
-      this.propMeshes[name].setMatrixAt(pcount[name]++, mat);
-    };
+  private release(...gone: Npc[]) {
+    for (const n of gone) {
+      if (!n.model) continue;
+      this.group.remove(n.model.root);
+      n.model.dispose();
+      n.model = null;
+    }
+  }
 
+  private build(n: Npc) {
+    const m = new CharacterModel(n.colors, n.look);
+    const held = (k: HeldProp) => {
+      const o = new THREE.Mesh(this.propGeometry[k], this.propMaterial);
+      o.castShadow = o.receiveShadow = true;
+      return o;
+    };
+    if (n.prop === 'phone') { const o = held('phone'); o.position.set(0, -0.36, -0.045); o.rotation.x = -0.35; m.giveRight(o, false); }
+    if (n.prop === 'bottle') { const o = held('bottle'); o.position.set(0, -0.35, -0.03); o.rotation.x = 1.1; m.giveRight(o, false); }
+    // Props on the ground stay level.
+    if (n.prop === 'trolley' || n.prop === 'cart') m.root.add(held(n.prop));
+    n.model = m;
+    this.group.add(m.root);
+  }
+
+  private draw(px: number, pz: number) {
+    // A few new people per frame, so a busy street does not stall when it fills up.
+    let budget = 6;
     for (const n of this.npcs) {
-      const c = n.colors;
+      if (!n.model) {
+        if (budget-- <= 0) continue;
+        this.build(n);
+      }
+      const model = n.model!;
+      model.root.position.set(n.x, groundY(n.x, n.z), n.z);
+      model.root.rotation.y = n.heading;
+      model.shadows = Math.hypot(n.x - px, n.z - pz) < 45;
       const moving = n.mode === 'walk' ? Math.min(1, n.speed / 1.2) : 0;
       const s = Math.sin(n.phase);
       const swing = 0.55 * moving;
       const sit = n.mode === 'sit';
-      const bodyY = sit ? (n.type === 'picnic' ? -0.78 : -0.45) : Math.abs(Math.cos(n.phase)) * 0.04 * moving;
-      root.makeRotationY(n.heading).setPosition(n.x, bodyY, n.z);
-      // Torso and head.
-      const breathe = Math.sin(n.phase * 1.7) * 0.01;
-      torso.copy(root).multiply(t.makeTranslation(0, HIP_Y, 0)).multiply(t.makeRotationX(-0.06 * moving - breathe));
-      put('torso', torso, c.top);
-      put('hips', root, c.bottoms);
-      // Bar crowds and picnickers turn their heads while chatting.
-      const look = n.mode === 'walk' ? 0 : Math.sin(n.phase * 0.7 + n.x) * 0.5;
-      head.copy(torso).multiply(t.makeTranslation(0, 0.62, 0)).multiply(t.makeRotationY(look));
-      put('head', head, c.skin);
-      put('hair', head, c.hair);
-      if (n.hat) put('hat', head, c.hat);
-
-      // Arms.
-      for (const side of [-1, 1]) {
-        const legSwing = s * swing * side;
-        let ax = -legSwing * 0.9, elbow = 0.25 + 0.2 * moving, az = side * 0.06;
+      const arm = (side: -1 | 1): [number, number, number] => {
         const right = side === 1;
-        if (right && (n.prop === 'phone')) { ax = 1.25; elbow = 1.0; }
-        if (right && n.prop === 'bottle') { ax = n.mode === 'walk' ? 0.4 : 0.7 + Math.max(0, Math.sin(n.phase * 0.5)) * 0.9; elbow = 1.3; }
-        if (n.prop === 'cart') { ax = 1.15; elbow = 0.2; }
-        if (right && n.prop === 'trolley') { ax = -0.35; elbow = 0.1; }
-        if (right && n.prop === 'dog') { ax = 0.5; elbow = 0.3; az = 0.25; }
-        if (sit && !(right && n.prop === 'bottle')) { ax = 0.5; elbow = 0.6; }
-        arm.copy(torso).multiply(t.makeTranslation(0.29 * side, 0.56, 0)).multiply(t.makeRotationX(ax)).multiply(t.makeRotationZ(az));
-        put('armU', arm, c.top);
-        low.copy(arm).multiply(t.makeTranslation(0, -0.3, 0)).multiply(t.makeRotationX(elbow));
-        put('armL', low, c.top);
-        put('hand', low, c.skin);
-        if (right && (n.prop === 'phone' || n.prop === 'bottle' || n.prop === 'bag')) putProp(n.prop, low);
-      }
-      // Legs.
-      for (const side of [-1, 1]) {
-        const lx = sit ? 1.5 : s * swing * side;
-        const knee = sit ? -1.45 : -Math.max(0, -Math.cos(n.phase) * side) * swing * 1.3;
-        leg.copy(root).multiply(t.makeTranslation(0.1 * side, HIP_Y, 0)).multiply(t.makeRotationX(lx));
-        put('legU', leg, c.bottoms);
-        lowLeg.copy(leg).multiply(t.makeTranslation(0, -0.44, 0)).multiply(t.makeRotationX(knee));
-        put('legL', lowLeg, c.bottoms);
-        put('shoe', lowLeg, c.shoes);
-      }
-      if (n.prop === 'backpack') putProp('backpack', torso);
-      if (n.prop === 'trolley' || n.prop === 'dog' || n.prop === 'cart') {
-        // Props on the ground stay level.
-        const g = t.makeRotationY(n.heading).setPosition(n.x, 0, n.z);
-        putProp(n.prop, g);
-      }
-    }
-    for (const k of Object.keys(this.meshes) as PartName[]) {
-      const im = this.meshes[k];
-      im.count = counts[k];
-      im.instanceMatrix.needsUpdate = true;
-      if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    }
-    for (const k of Object.keys(this.propMeshes) as Exclude<Prop, 'none'>[]) {
-      const im = this.propMeshes[k];
-      im.count = pcount[k];
-      im.instanceMatrix.needsUpdate = true;
+        if (right && n.prop === 'phone') return [1.0, 0.0, 1.2];
+        if (right && n.prop === 'bottle') return [n.mode === 'walk' ? 0.4 : 0.6 + Math.max(0, Math.sin(n.phase * 0.5)) * 0.7, 0.05, 1.5];
+        if (n.prop === 'cart') return [0.85, 0.0, 0.45];
+        if (right && n.prop === 'trolley') return [-0.4, 0.05, 0.1];
+        if (sit) return [0.55, 0.05, 0.75];
+        return [-s * swing * side * 0.9, 0.04, 0.25 + 0.2 * moving];
+      };
+      const leg = (side: -1 | 1): [number, number] => sit
+        ? [1.5, n.type === 'picnic' ? -0.35 : -1.45]
+        : [s * swing * side, -Math.max(0, Math.cos(n.phase) * side) * swing * 1.3];
+      model.setPose({
+        time: n.phase, speed: n.mode === 'walk' ? n.speed : 0,
+        y: sit ? (n.type === 'picnic' ? -0.8 : -0.45) : Math.abs(Math.cos(n.phase)) * 0.04 * moving,
+        lean: -0.06 * moving - Math.sin(n.phase * 1.7) * 0.01,
+        // Bar crowds and picnickers turn their heads while chatting.
+        look: n.mode === 'walk' ? 0 : Math.sin(n.phase * 0.7 + n.x) * 0.5,
+        armL: arm(-1), armR: arm(1), legL: leg(-1), legR: leg(1),
+      });
     }
   }
+}
+
+/** Everyday clothes by type of pedestrian. */
+function clothes(type: NpcType, hat: boolean, prop: Prop): CharacterOptions {
+  const pick = cosmetic.pick;
+  const tops: Record<NpcType, NonNullable<CharacterOptions['top']>[]> = {
+    commuter: ['tweed', 'coat', 'parka'], tourist: ['tee', 'hoodie', 'parka'], student: ['hoodie', 'tee', 'leather'], pensioner: ['tweed', 'coat', 'parka'],
+    dogwalker: ['parka', 'hoodie'], bar: ['tee', 'leather', 'hoodie', 'tweed'], picnic: ['tee', 'hoodie'], street: ['coat', 'parka', 'hoodie'], warden: ['parka'],
+  };
+  const hats: Record<NpcType, NonNullable<CharacterOptions['hat']>[]> = {
+    commuter: ['flatcap', 'beanie'], tourist: ['bucket', 'cap'], student: ['cap', 'beanie'], pensioner: ['flatcap', 'bucket'],
+    dogwalker: ['cap', 'beanie'], bar: ['cap', 'flatcap'], picnic: ['bucket', 'cap'], street: ['beanie', 'flatcap'], warden: ['cap'],
+  };
+  const summer = type === 'tourist' || type === 'picnic';
+  return {
+    detail: 'low',
+    top: pick(tops[type]),
+    hat: hat || type === 'warden' ? pick(hats[type]) : 'none',
+    hairStyle: pick(['short', 'short', 'long', 'long', type === 'pensioner' ? 'short' : 'bald'] as const),
+    face: pick(['none', 'none', 'none', 'stubble', 'moustache', 'beard'] as const),
+    bottomsStyle: summer ? pick(['shorts', 'jeans', 'trousers'] as const) : type === 'student' ? pick(['jeans', 'tracksuit'] as const) : pick(['jeans', 'trousers'] as const),
+    shoesStyle: type === 'commuter' || type === 'warden' ? 'boots' : summer ? pick(['sneakers', 'sandals'] as const) : 'sneakers',
+    accessory: prop === 'backpack' ? 'backpack' : prop === 'dog' ? 'dog' : type === 'tourist' && Math.random() < 0.5 ? 'sunglasses' : 'none',
+    prop: prop === 'bag' ? 'bag' : undefined,
+    width: 0.92 + Math.random() * 0.18,
+    scale: 0.92 + Math.random() * 0.12,
+  };
 }
 
 function pickWeighted(w: Record<string, number>) {

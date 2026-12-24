@@ -15,7 +15,7 @@ import { buildGimnaziumExtras, findGimnazium, lonyayColors } from './world/landm
 import { buildMosoda, buildWear, matyasColors, RoadWorks } from './world/landmarks/matyas';
 import { buildLot, buildRaday, prepareRaday } from './world/landmarks/raday';
 import { fixRoads } from './world/roadFix';
-import { excludeGateAreas, excludeGateBuildings } from './world/buildings/gates';
+import { excludeGateAreas, excludeGateBuildings, placeGates } from './world/buildings/gates';
 import { buildErkel, prepareErkel } from './world/landmarks/erkel';
 import { buildKalvin } from './world/landmarks/kalvin';
 import { bakatsChurchId, buildBakats } from './world/landmarks/bakats';
@@ -23,10 +23,11 @@ import { buildBalna, prepareBalna } from './world/landmarks/balna';
 import { buildSparBranding, sparBuilding } from './world/shops/sparFront';
 import { FireBarrel, findBarrelSpot } from './minigames/fight/FireBarrel';
 import { FightGame, type FightInput, type FightResult } from './minigames/fight/FightGame';
-import { buildParking } from './world/landmarks/parking';
+import { CAR, buildParking } from './world/landmarks/parking';
 import { buildStreetSigns } from './world/landmarks/streetSigns';
 import { Input } from './player/input';
 import { Player } from './player/Player';
+import { loadCharacterKit } from './player/CharacterKit';
 import { FollowCamera } from './player/FollowCamera';
 import { Interaction } from './player/Interaction';
 import { Minimap, type MapMarker } from './ui/Minimap';
@@ -38,9 +39,12 @@ import { BIKE, DOG, GLASS_BREAK, HUNGER, TILL, TIPSY, TRAFFIC } from './state/ba
 import { Traffic } from './npc/Traffic';
 import { Puddles } from './world/Puddles';
 import type { ShopDoor } from './world/shops/Shops';
-import { DayNight } from './world/DayNight';
-import { facadeUniforms } from './world/facade';
-import { Lamps } from './world/lamps';
+import { DayNight, EXPOSURE } from './world/DayNight';
+import { loadCars } from './world/style/cars';
+import { Sky } from './world/style/sky';
+import { RoadField, groundY, setRoadField } from './world/style/roadField';
+import { setScatterReach, updateScatter } from './world/style/Scatter';
+import { Lamps, findShopWindows } from './world/lamps';
 import { DogMess } from './world/DogMess';
 import { Bikes } from './world/Bikes';
 import { RoadGraph } from './npc/RoadGraph';
@@ -82,6 +86,8 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = EXPOSURE;
 
 const scene = new THREE.Scene();
 const sky = new THREE.Color(0x9fc3e0);
@@ -94,11 +100,14 @@ const hemi = new THREE.HemisphereLight(0xdcecff, 0x8a8172, 1.6);
 scene.add(hemi);
 // Sun (and moon at night); the shadow box follows the player.
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
-const dayNight = new DayNight(scene, hemi, sun);
+const dayNight = new DayNight(scene, hemi, sun, renderer);
+const skyDome = new Sky();
+scene.add(skyDome.dome);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 500 });
-sun.shadow.bias = -0.0005;
+Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 10, far: 500 });
+sun.shadow.bias = -0.00008; // about 4 cm over the 490 m depth range, so shadows start at the feet
+sun.shadow.normalBias = 0.035;
 scene.add(sun, sun.target);
 
 addEventListener('resize', () => {
@@ -107,7 +116,7 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-const city = await loadCity();
+const [city] = await Promise.all([loadCity(), loadCharacterKit(), loadCars()]);
 const hallBuilding = city.buildings.find((b) => b.name === 'Központi Vásárcsarnok');
 // Ráday utca from Alex's photos: car-free north stretch, the empty lot, the Art Nouveau house.
 // Streets the baked map lacks (OSM construction tags) first; everything below reads them.
@@ -126,11 +135,32 @@ const balnaPrep = prepareBalna(city, brickSet, cityColors);
 // The City Spar building is white with SPAR branding on every street side.
 const sparB = sparBuilding(city);
 if (sparB) { cityColors.set(sparB.id, 0xf0efe9); excludeGateBuildings([sparB.id]); }
-const cityGroup = buildCity(city, {
+const placement = new Placement(city);
+const roads = new RoadField(city, new Set(['Ráday utca']), new Set(['Lónyay utca']));
+setRoadField(roads);
+const hall = hallBuilding ? buildMarketHall(hallBuilding, mostNorthWestEdge(hallBuilding.outer), placement.buildings) : null;
+// The SPAR corner on Lónyay utca (reference/lonyay-utca/spar-corner.jpg): a second walk-in
+// SPAR with machines and a till, like the City Spar on Kinizsi utca.
+const [sx, sz] = city.landmarks.spawn ?? [0, 0];
+const lonyaySpar = city.shops.find((s) => /spar/i.test(s.name ?? '') && Math.hypot(s.p[0] - sx, s.p[1] - sz) < 120 && s.p !== city.landmarks.spar);
+const lonyaySparDoor = lonyaySpar ? doorOnFacade(city, lonyaySpar.p) : null;
+const lonyaySparB = lonyaySpar ? placement.buildings.at(...lonyaySpar.p) : null;
+const shopDoorSpots = [city.landmarks.spar ? doorOnFacade(city, city.landmarks.spar) : null, hall?.door ?? null, lonyaySparDoor]
+  .filter((d) => d !== null).map((d) => [d!.x, d!.z] as [number, number]);
+const shopWindows = findShopWindows(city).filter((w) => !shopDoorSpots.some(([x, z]) => Math.hypot(w.x - x, w.z - z) < 8));
+const { group: cityGroup, facades, walls } = buildCity(city, {
+  roads,
+  index: placement.buildings,
+  ground: new Map(lonyaySparB ? [[lonyaySparB.id, 'arch']] : []),
+  // Walls leave their ground floor plain behind gates, shopfronts and shop windows.
+  openings: [
+    ...placeGates(city, placement, shopDoorSpots).map((g) => ({ x: g.x, z: g.z, r: 1.75 })),
+    ...shopDoorSpots.map(([x, z]) => ({ x, z, r: 4.9 })),
+    ...shopWindows.map((w) => ({ x: w.x, z: w.z, r: 1.75 })),
+  ],
   skip: new Set([hallBuilding?.id, erkelPrep.house?.b.id, balnaPrep?.glassId].filter((id): id is string => !!id)),
   palace: new Set(erkelPrep.palace ? [erkelPrep.palace.b.id] : []),
   colors: cityColors,
-  noKerb: new Set(['Ráday utca']),
   brick: brickSet,
 });
 if (gimnazium) cityGroup.add(buildGimnaziumExtras(gimnazium));
@@ -138,11 +168,9 @@ cityGroup.add(buildStreetSigns(city));
 const mosoda = buildMosoda(city);
 if (mosoda) cityGroup.add(mosoda);
 scene.add(cityGroup);
-const hall = hallBuilding ? buildMarketHall(hallBuilding, mostNorthWestEdge(hallBuilding.outer)) : null;
 if (hall) cityGroup.add(hall.group);
 const world = CollisionWorld.fromCity(city);
 const streets = new StreetIndex(city);
-const placement = new Placement(city);
 
 const dressing = buildDressing(city, placement);
 cityGroup.add(dressing.group);
@@ -167,10 +195,10 @@ for (const c of hall?.colliders ?? []) world.addBox(c.x, c.z, c.w, c.d, c.rot);
 const bakats = buildBakats(city, placement);
 cityGroup.add(bakats.group);
 for (const c of bakats.colliders) world.addBox(c.x, c.z, c.w, c.d, c.rot);
-const lamps = new Lamps(city, placement, bakats.lamps);
+const lamps = new Lamps(city, placement, shopWindows, bakats.lamps);
 // Bakáts tér benches join the OSM ones (drawn above) for street people and evening groups.
 city.benches.push(...bakats.benches);
-scene.add(lamps.group);
+scene.add(lamps.group, lamps.lightGroup);
 // M13: the fire barrel on the Nehru part (only while tipsy), lit by one of the lamp pool lights.
 const barrelSpot = findBarrelSpot(city, placement);
 const fire = barrelSpot ? (() => {
@@ -185,7 +213,7 @@ for (const [x, z] of lamps.posts) world.addBox(x, z, 0.3, 0.3);
 // pavement is never blocked.
 const parking = buildParking(city, placement, [...lamps.posts, ...items.binSpots, ...dressing.colliders.map((c) => [c.x, c.z] as [number, number])]);
 cityGroup.add(parking.mesh);
-for (const p of parking.cars) world.addBox(p.x, p.z, 1.8, 4.3, p.rot);
+for (const p of parking.cars) world.addBox(p.x, p.z, CAR.w, CAR.d, p.rot);
 const dogMess = new DogMess(placement, state);
 scene.add(dogMess.group);
 const bikes = new Bikes(placement, state);
@@ -197,6 +225,12 @@ const crowd = new Crowd(city, graph, placement, {
   greet: () => say(Math.random() < 0.7 ? 'st_szia' : 'st_jo_fogas', 2.2),
 });
 scene.add(crowd.group);
+// Where people can walk: not through walls, parked cars, planters or anything else solid.
+graph.obstacle = (x, z) => {
+  if (placement.buildings.at(x, z)) return 100;
+  if (world.inProp(x, z, 0.3)) return 60;
+  return world.touches(x, z, 0.28) ? 40 : 0;
+};
 const sweeper = new Sweeper(graph);
 sweeper.onSweep = (x, z, r) => items.sweep(x, z, r);
 scene.add(sweeper.group);
@@ -207,10 +241,10 @@ scene.add(garbage.group);
 
 const traffic = new Traffic(city);
 scene.add(traffic.group);
+sweeper.carAt = garbage.carAt = (x, z) => traffic.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 2.4);
 const puddles = new Puddles();
 scene.add(puddles.group);
 
-const [sx, sz] = city.landmarks.spawn ?? [0, 0];
 const player = new Player(world, sx, sz);
 scene.add(player.mesh);
 const input = new Input(canvas);
@@ -219,18 +253,14 @@ const follow = new FollowCamera(camera, world);
 const host = {
   player, follow, cityWorld: world,
   setOutsideVisible(v: boolean) {
-    for (const g of [cityGroup, items.group, buildings.gates.group, lamps.group, dogMess.group, bikes.group, sweeper.group, garbage.group, shops.street]) g.visible = v;
+    dayNight.indoors = !v;
+    skyDome.dome.visible = v;
+    for (const g of [cityGroup, items.group, buildings.gates.group, lamps.group, dogMess.group, bikes.group, shops.street, crowd.group, traffic.group]) g.visible = v;
+    for (const t of [sweeper, garbage]) t.group.visible = v && t.active;
     if (fire) fire.group.visible = v && fire.present;
   },
 };
-// No street gates on top of the shop doors.
-const [sx0, sz0] = city.landmarks.spawn ?? [0, 0];
-// The SPAR corner on Lónyay utca (reference/lonyay-utca/spar-corner.jpg): a second walk-in
-// SPAR with machines and a till, like the City Spar on Kinizsi utca.
-const lonyaySpar = city.shops.find((s) => /spar/i.test(s.name ?? '') && Math.hypot(s.p[0] - sx0, s.p[1] - sz0) < 120 && s.p !== city.landmarks.spar);
-const lonyaySparDoor = lonyaySpar ? doorOnFacade(city, lonyaySpar.p) : null;
-const shopDoorSpots = [city.landmarks.spar ? doorOnFacade(city, city.landmarks.spar) : null, hall?.door ?? null, lonyaySparDoor]
-  .filter((d) => d !== null).map((d) => [d!.x, d!.z] as [number, number]);
+// No street gates on top of the shop doors (`avoid`).
 const buildings = new BuildingSystem(city, placement, state, host, streets, shopDoorSpots);
 scene.add(buildings.group);
 const shops = new Shops(city, state, host, hall?.door ?? null);
@@ -244,7 +274,7 @@ const openings = [
 ];
 cityGroup.add(buildWear(city, placement, streets, {
   openings,
-  noPlinth: new Set([gimnazium?.b.id, hallBuilding?.id, sparB?.id, lonyaySpar ? placement.buildings.at(...lonyaySpar.p)?.id : undefined].filter((v): v is string => !!v)),
+  walls,
 }));
 const balna = balnaPrep ? buildBalna(city, placement, balnaPrep) : null;
 if (balna) {
@@ -264,6 +294,17 @@ for (const c of raday.colliders) world.addBox(c.x, c.z, c.w, c.d, c.rot);
 const roadWorks = new RoadWorks(placement, world, (x, z) => openings.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 4));
 cityGroup.add(roadWorks.group);
 for (const f of shops.fronts) for (const c of f.colliders) world.addBox(c.x, c.z, c.w, c.d, c.rot);
+// A car parked over one of SPAR's kerb posts would show it sticking through the bodywork.
+for (const f of shops.fronts) {
+  f.group.updateMatrixWorld(true);
+  for (const post of f.posts) {
+    const at = post.getWorldPosition(new THREE.Vector3());
+    post.visible = !parking.cars.some((c) => {
+      const dx = at.x - c.x, dz = at.z - c.z, s = Math.sin(c.rot), k = Math.cos(c.rot);
+      return Math.abs(dx * k - dz * s) < 1.05 && Math.abs(dx * s + dz * k) < 2.4;
+    });
+  }
+}
 const returns = new ReturnPoints(state, shops.doors.map((d) => ({ id: d.id, name: d.name, ...d.interior.machines })));
 scene.add(returns.group);
 for (const p of returns.points) {
@@ -433,7 +474,7 @@ const creator = new Creator(renderer);
 const scoreStore: ScoreStore = createScoreStore();
 // Upload anything that waited while offline (and move the old local scores up once).
 if (scoreStore instanceof OnlineScoreStore) void scoreStore.sync();
-if (import.meta.env.DEV) Object.assign((window as unknown as { game: object }).game, { scoreStore });
+if (import.meta.env.DEV) Object.assign((window as unknown as { game: object }).game, { scoreStore, streetDetail, facades, sun });
 let look: CharacterLook = loadLook();
 let portrait = '';
 player.setLook(look.colors, look.opts);
@@ -589,6 +630,10 @@ function applySettings() {
     sun.shadow.map?.dispose();
     sun.shadow.map = null;
   }
+  // How far the detailed houses, trees and cars reach.
+  facades.reach = q === 'high' ? 95 : q === 'medium' ? 60 : 32;
+  facades.shadowReach = q === 'high' ? 45 : 0;
+  setScatterReach(q === 'high' ? 1 : q === 'medium' ? 0.65 : 0.35);
   crowd.maxNpcs = q === 'low' ? 30 : q === 'medium' ? 45 : 60;
   lowFx = q === 'low';
 }
@@ -682,6 +727,13 @@ function touchFrame(playing: boolean) {
 }
 addEventListener('click', (e) => { if ((e.target as HTMLElement).tagName === 'BUTTON') sound.play('click'); });
 
+/** Detailed houses, trees and cars follow the player. */
+function streetDetail(dt: number, x: number, z: number, budget?: number) {
+  skyDome.update(dt);
+  updateScatter(x, z, follow.yaw);
+  facades.update(dt, x, z, budget);
+}
+
 const clock = new THREE.Clock();
 let fpsTime = 0, fpsFrames = 0, fps = 0;
 
@@ -710,7 +762,6 @@ function frame() {
   raday.update((state.minute / 60) % 24, lighting.lamps);
   balna?.update(lighting.lamps);
   bakats.update(dt, player.position.x, player.position.z, player.speed);
-  facadeUniforms.uNight.value = lighting.lamps;
   shops.updateFronts(lighting.lamps);
   sound.ambience(lighting.night, !inside() && screen === 'run', dt);
 
@@ -811,10 +862,11 @@ function frame() {
     buildings.update(dt);
     if (shops.update()) state.toast('Midnight: the shop is closing. Out you go!', 'bad');
     items.update(dt, gameMinutes, player.position.x, player.position.z, lighting.night);
-    crowd.update(dt, state.minute, player.position.x, player.position.z, !inside());
+    // Street life waits while you are inside, so it is all still there when you come out.
+    if (!inside()) crowd.update(dt, state.minute, player.position.x, player.position.z, true);
     sweeper.update(dt, state.minute, player.position.x, player.position.z);
     garbage.update(dt, state.minute, player.position.x, player.position.z);
-    traffic.update(dt, state.minute, inside() ? null : { x: player.position.x, z: player.position.z }, lighting.lamps, !inside());
+    if (!inside()) traffic.update(dt, state.minute, { x: player.position.x, z: player.position.z }, lighting.lamps, [sweeper, garbage].filter((v) => v.active));
     if (!inside()) {
       const [cx, cz] = traffic.pushOut(player.position.x, player.position.z, 0.35);
       if (cx !== player.position.x || cz !== player.position.z) {
@@ -872,6 +924,10 @@ function frame() {
   if (buildings.inside) status.push('In a courtyard');
   hud.update(state, interaction, status);
 
+  if (!inside()) {
+    player.mesh.position.y = player.position.y + groundY(player.position.x, player.position.z);
+    streetDetail(dt, player.position.x, player.position.z);
+  }
   sun.position.copy(player.position).add(dayNight.offset);
   sun.target.position.copy(player.position);
 
@@ -895,6 +951,11 @@ function frame() {
       ? `${fps} fps · ${player.speed.toFixed(1)} m/s · x ${p.x.toFixed(0)} z ${p.z.toFixed(0)} · spawned ${state.spawned}` : '';
   }
 }
+// Reflections for windows, cars and leather, from the sky at noon.
+dayNight.update(12 * 60);
+scene.environment = skyDome.bakeReflections(renderer);
+// The street around the start is ready before the first frame.
+streetDetail(0, sx, sz, Infinity);
 // Compile every shader once up front (interiors and close-up items included) so that
 // entering a shop or feeding the first bottle does not stall on a shader compile.
 {
