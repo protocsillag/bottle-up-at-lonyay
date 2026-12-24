@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import type { CityData } from './cityData';
 import type { Placement } from './placement';
-import { merge } from './items/models';
 import { pointInPolygon } from './collision';
 import { hash } from './style/facadeLayout';
-import { Mesher, WallPen } from './style/mesher';
+import { Mesher, WallPen, type Surface } from './style/mesher';
 import { PALETTE } from './style/palette';
-import { paintedMaterial } from './style/surface';
+import { paintedMaterial, surfaceMaterial } from './style/surface';
+import type { FlowerSpot } from './style/facadeDetail';
+import { candelabraGeometry, dishGeometry, lampGeometry, lampPair, radayLampGeometry, wireGeometry } from './style/lampModels';
+import { flowerMesh } from './style/plants';
+import { Scatter, type Item } from './style/Scatter';
 
 // Street lamps along every road (every ~30 m, alternating sides) and lit shop windows
 // from the OSM shop list. Both switch on at dusk. Light pools on the ground are cheap
@@ -14,94 +17,6 @@ import { paintedMaterial } from './style/surface';
 
 const SPACING = 30;
 const POOL_LIGHTS = 5;
-
-function colored(g: THREE.BufferGeometry, color: number) {
-  const c = new THREE.Color(color);
-  const n = g.attributes.position.count;
-  const arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
-  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  return g;
-}
-
-/** Budapest-style curly street lamp: dark green post, scroll arm, lantern head. Head is a separate mesh. */
-function postGeometry() {
-  return merge([
-    colored(new THREE.CylinderGeometry(0.16, 0.22, 0.6, 8).translate(0, 0.3, 0), 0x24352c),
-    colored(new THREE.CylinderGeometry(0.07, 0.1, 4.4, 8).translate(0, 2.6, 0), 0x24352c),
-    colored(new THREE.TorusGeometry(0.35, 0.035, 5, 12, Math.PI * 1.5).rotateY(Math.PI / 2).translate(0, 4.6, 0.35), 0x24352c),
-    colored(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6).rotateX(Math.PI / 2).translate(0, 4.95, 0.45), 0x24352c),
-  ]);
-}
-function headGeometry() {
-  return new THREE.CylinderGeometry(0.22, 0.12, 0.42, 6).translate(0, 4.62, 0.9);
-}
-
-/** Ráday utca lamp (reference/raday-utca/lamp-flower-basket-bollards.jpg): fluted green
- *  post, a scroll arm, a copper bell shade over a glass globe and a hanging flower basket. */
-function radayPostGeometry() {
-  const green = 0x1f3a2c;
-  const parts = [
-    colored(new THREE.CylinderGeometry(0.2, 0.26, 0.8, 12).translate(0, 0.4, 0), green),
-    colored(new THREE.CylinderGeometry(0.15, 0.2, 0.12, 12).translate(0, 0.86, 0), green),
-    colored(new THREE.CylinderGeometry(0.075, 0.1, 4.0, 10).translate(0, 2.9, 0), green),
-    colored(new THREE.TorusGeometry(0.3, 0.035, 5, 12, Math.PI * 1.5).rotateY(Math.PI / 2).translate(0, 4.65, 0.3), green),
-    colored(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6).rotateX(Math.PI / 2).translate(0, 4.95, 0.45), green),
-    // Copper bell shade over the globe.
-    colored(new THREE.CylinderGeometry(0.06, 0.34, 0.3, 12, 1, true).translate(0, 4.88, 0.9), 0xb0683a),
-    colored(new THREE.SphereGeometry(0.06, 6, 4).translate(0, 5.06, 0.9), 0xb0683a),
-    // Flower basket on a bracket at 3.5 m, on the far side of the post.
-    colored(new THREE.BoxGeometry(0.04, 0.04, 0.5).translate(0, 3.9, -0.25), green),
-    colored(new THREE.CylinderGeometry(0.42, 0.28, 0.32, 10).translate(0, 3.45, -0.55), 0x3b2a1a),
-    colored(new THREE.IcosahedronGeometry(0.5, 0).scale(1, 0.75, 1).translate(0, 3.55, -0.55), 0x4a2a52),
-    colored(new THREE.IcosahedronGeometry(0.4, 0).scale(1, 1.2, 1).translate(0.15, 3.2, -0.45), 0x8ab83a),
-    colored(new THREE.IcosahedronGeometry(0.33, 0).scale(1, 1.3, 1).translate(-0.2, 3.15, -0.68), 0x5a2a62),
-  ];
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2;
-    parts.push(colored(new THREE.IcosahedronGeometry(0.07, 0).translate(Math.cos(a) * 0.45, 3.5 + (i % 2) * 0.15, -0.55 + Math.sin(a) * 0.45), 0xc8202c));
-  }
-  return merge(parts);
-}
-function globeGeometry() {
-  return new THREE.SphereGeometry(0.2, 10, 8).translate(0, 4.58, 0.9);
-}
-
-/** Hung lamp (reference/erkel-torok-pal-utca/): a round dish on a wire strung across a
- *  narrow street at about 7.5 m. The wire is scaled per instance along local x. */
-function dishGeometry() {
-  return merge([
-    colored(new THREE.CylinderGeometry(0.42, 0.12, 0.2, 14, 1, true).translate(0, 7.25, 0), 0x2b2f30),
-    colored(new THREE.CylinderGeometry(0.1, 0.1, 0.18, 8).translate(0, 7.42, 0), 0x2b2f30),
-  ]);
-}
-function wireGeometry() {
-  return colored(new THREE.BoxGeometry(1, 0.02, 0.02).translate(0, 7.5, 0), 0x1a1a1a);
-}
-function hungHeadGeometry() {
-  return new THREE.CylinderGeometry(0.36, 0.36, 0.03, 14).translate(0, 7.15, 0);
-}
-
-/** Main-street candelabra (reference/kalvin-ter/): tall dark grey cast iron with a fluted
- *  base, scroll ironwork and two bell lanterns hanging from curly arms. */
-function candelabraGeometry() {
-  const grey = 0x34383a;
-  const parts = [
-    colored(new THREE.CylinderGeometry(0.26, 0.34, 1.2, 8).translate(0, 0.6, 0), grey),
-    colored(new THREE.CylinderGeometry(0.2, 0.26, 0.2, 8).translate(0, 1.3, 0), grey),
-    colored(new THREE.CylinderGeometry(0.09, 0.13, 5.6, 6).translate(0, 4.2, 0), grey),
-    colored(new THREE.SphereGeometry(0.14, 8, 6).translate(0, 7.1, 0), grey),
-  ];
-  for (const s of [-1, 1]) {
-    parts.push(colored(new THREE.TorusGeometry(0.42, 0.035, 3, 8, Math.PI).rotateY(s > 0 ? 0 : Math.PI).translate(s * 0.42, 6.6, 0), grey));
-    parts.push(colored(new THREE.TorusGeometry(0.16, 0.025, 3, 8).translate(s * 0.35, 6.25, 0), grey));
-    parts.push(colored(new THREE.CylinderGeometry(0.05, 0.24, 0.26, 8).translate(s * 0.84, 6.38, 0), grey));
-  }
-  return merge(parts);
-}
-function candelabraHeadGeometry() {
-  return merge([-1, 1].map((s) => new THREE.CylinderGeometry(0.17, 0.12, 0.34, 8).translate(s * 0.84, 6.1, 0).toNonIndexed()));
-}
 
 export interface ShopWindow { x: number; z: number; /** Turns local +z outward. */ angle: number }
 
@@ -167,7 +82,6 @@ export class Lamps {
   readonly positions: THREE.Vector3[] = [];
   /** Post positions, for collision. */
   readonly posts: [number, number][] = [];
-  private headMat = new THREE.MeshLambertMaterial({ color: 0x3a3a32, emissive: 0xffd9a0, emissiveIntensity: 0 });
   private poolMat: THREE.MeshBasicMaterial;
   private lights: THREE.PointLight[] = [];
   /** A pooled light lent out (the M13 fire barrel); it keeps the scene's light count fixed. */
@@ -226,29 +140,24 @@ export class Lamps {
       spans.push([0, 0]);
     }
     const n = this.positions.length;
-    const count = (k: number) => kinds.filter((v) => v === k).length;
-    const postMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const posts = new THREE.InstancedMesh(postGeometry(), postMat, count(0));
-    const heads = new THREE.InstancedMesh(headGeometry(), this.headMat, count(0));
-    const rPosts = new THREE.InstancedMesh(radayPostGeometry(), postMat, count(1));
-    const rHeads = new THREE.InstancedMesh(globeGeometry(), this.headMat, count(1));
-    const cPosts = new THREE.InstancedMesh(candelabraGeometry(), postMat, count(3));
-    const cHeads = new THREE.InstancedMesh(candelabraHeadGeometry(), this.headMat, count(3));
-    const dishes = new THREE.InstancedMesh(dishGeometry(), postMat, count(2));
-    const wires = new THREE.InstancedMesh(wireGeometry(), postMat, count(2));
-    const hHeads = new THREE.InstancedMesh(hungHeadGeometry(), this.headMat, count(2));
+    // One list per kind: crook lamps, Ráday lamps, hung dishes (with their wires), candelabras.
+    const posts: Item[] = [], rPosts: Item[] = [], dishes: Item[] = [], wires: Item[] = [], cPosts: Item[] = [];
+    const baskets: FlowerSpot[] = [];
     const poolTex = poolTexture();
     this.poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 });
     const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), this.poolMat, n);
     const m = new THREE.Matrix4();
-    const at = [0, 0, 0, 0];
     this.positions.forEach((p, i) => {
       const k = kinds[i];
       m.makeRotationY(p.y).setPosition(p.x, 0, p.z);
-      if (k === 0) { posts.setMatrixAt(at[0], m); heads.setMatrixAt(at[0]++, m); }
-      else if (k === 1) { rPosts.setMatrixAt(at[1], m); rHeads.setMatrixAt(at[1]++, m); }
+      if (k === 0) posts.push({ matrix: m.clone() });
+      else if (k === 1) {
+        rPosts.push({ matrix: m.clone() });
+        const sin = Math.sin(p.y), cos = Math.cos(p.y);
+        baskets.push({ x: p.x - sin * 0.55, y: 3.56, z: p.z - cos * 0.55, ux: cos, uz: -sin, nx: sin, nz: cos, half: 0.42 });
+      }
       else if (k === 3) {
-        cPosts.setMatrixAt(at[3], m); cHeads.setMatrixAt(at[3]++, m);
+        cPosts.push({ matrix: m.clone() });
         this.posts.push([p.x, p.z]);
         pools.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, 0.06, p.z));
         p.y = 5.5;
@@ -257,10 +166,10 @@ export class Lamps {
       else {
         // p.y is the angle of the across-street axis; the wire spans wall to wall.
         const [wl, wr] = spans[i];
-        dishes.setMatrixAt(at[2], m); hHeads.setMatrixAt(at[2], m);
+        dishes.push({ matrix: m.clone() });
         const c = Math.cos(p.y), s2 = -Math.sin(p.y);
         const mid = (wr - wl) / 2;
-        wires.setMatrixAt(at[2]++, new THREE.Matrix4().makeRotationY(p.y).scale(new THREE.Vector3(wl + wr, 1, 1)).setPosition(p.x + c * mid, 0, p.z + s2 * mid));
+        wires.push({ matrix: new THREE.Matrix4().makeRotationY(p.y).scale(new THREE.Vector3(wl + wr, 1, 1)).setPosition(p.x + c * mid, 0, p.z + s2 * mid) });
         pools.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, 0.06, p.z));
         p.y = 4.5;
         return;
@@ -272,12 +181,12 @@ export class Lamps {
       p.set(hx, p.y, hz); // keep head position (y holds the angle until here)
       p.y = 4.5;
     });
-    cPosts.castShadow = true;
-    this.group.add(dishes, wires, hHeads, cPosts, cHeads);
-    rPosts.castShadow = true;
-    this.group.add(rPosts, rHeads);
-    posts.castShadow = true;
-    this.group.add(posts, heads, pools);
+    this.group.add(pools);
+    for (const [items, make] of [[posts, lampGeometry], [rPosts, radayLampGeometry], [cPosts, candelabraGeometry], [dishes, dishGeometry]] as const)
+      this.group.add(new Scatter(items, ...lampPair(make), surfaceMaterial, { near: 40, far: 360, shadows: items !== dishes }).group);
+    const wire = wireGeometry();
+    this.group.add(new Scatter(wires, wire, wire, surfaceMaterial, { near: 40, far: 200, shadows: false }).group);
+    if (baskets.length) this.group.add(flowerMesh(baskets));
     for (let i = 0; i < POOL_LIGHTS; i++) {
       // Always visible: toggling lights changes the light count and recompiles every shader.
       const l = new THREE.PointLight(0xffd29a, 0, 22, 1.6);
@@ -291,13 +200,16 @@ export class Lamps {
   /** OSM benches: wooden slats on two iron legs. */
   private buildBenches(city: CityData, place: Placement) {
     const pts = city.benches.filter(([x, z]) => pointInPolygon(x, z, city.boundary) && place.free(x, z, 0.3));
-    const geo = merge([
-      colored(new THREE.BoxGeometry(1.6, 0.06, 0.42).translate(0, 0.45, 0), 0x8a5a32),
-      colored(new THREE.BoxGeometry(1.6, 0.36, 0.05).translate(0, 0.72, 0.22).rotateX(-0.12), 0x8a5a32),
-      colored(new THREE.BoxGeometry(0.06, 0.45, 0.4).translate(-0.7, 0.22, 0), 0x2b2b2b),
-      colored(new THREE.BoxGeometry(0.06, 0.45, 0.4).translate(0.7, 0.22, 0), 0x2b2b2b),
-    ]);
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), pts.length);
+    const out = new Mesher(), box = (w: number, h: number, d: number, x: number, y: number, z: number, rx: number, c: string, s: Surface) =>
+      out.add(new THREE.BoxGeometry(w, h, d), c, s, new THREE.Matrix4().makeRotationX(rx).setPosition(x, y, z));
+    for (let i = 0; i < 4; i++) box(1.6, 0.035, 0.085, 0, 0.46, -0.17 + i * 0.105, 0, i % 2 ? '#a86a38' : '#9a5f31', 'wood');
+    for (let i = 0; i < 3; i++) box(1.6, 0.085, 0.03, 0, 0.6 + i * 0.115, 0.215 + i * 0.022, 0.18, i % 2 ? '#a86a38' : '#9a5f31', 'wood');
+    for (const x of [-0.66, 0.66]) {
+      box(0.05, 0.03, 0.46, x, 0.43, 0, 0, '#23282c', 'iron');
+      box(0.05, 0.46, 0.05, x, 0.22, -0.17, 0.12, '#23282c', 'iron');
+      box(0.05, 0.92, 0.05, x, 0.44, 0.215, 0.12, '#23282c', 'iron');
+    }
+    const mesh = new THREE.InstancedMesh(out.geometry(), surfaceMaterial, pts.length);
     const m = new THREE.Matrix4();
     pts.forEach(([x, z], i) => mesh.setMatrixAt(i, m.makeRotationY(((x * 7 + z * 13) % 4) * (Math.PI / 2)).setPosition(x, 0, z)));
     mesh.castShadow = true;
@@ -318,7 +230,6 @@ export class Lamps {
   }
 
   update(dt: number, lamps: number, px: number, pz: number) {
-    this.headMat.emissiveIntensity = lamps * 1.6;
     this.poolMat.opacity = lamps * 0.55;
     this.refresh -= dt;
     if (this.refresh > 0) return;

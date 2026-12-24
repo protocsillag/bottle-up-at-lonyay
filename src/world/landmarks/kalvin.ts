@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bush } from '../style/plants';
 import type { CityData, Vec2 } from '../cityData';
 import type { Placement } from '../placement';
 import { pointInPolygon } from '../collision';
@@ -130,7 +131,7 @@ export function buildKalvin(city: CityData, place: Placement): Kalvin {
     parts.push(colored(new THREE.CylinderGeometry(3.05, 3.05, 0.06, 20, 1, false, 0, Math.PI * 1.4).translate(p[0], 0.5, p[1]), 0xd8d4cc));
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 1.3 + 0.1, r = 1.6 + (i % 2) * 0.6;
-      parts.push(colored(new THREE.IcosahedronGeometry(0.55, 0).scale(1, 0.6, 1).translate(p[0] + Math.sin(a) * r, 0.7, p[1] + Math.cos(a) * r), i % 3 ? 0x3a6a34 : 0x6a1e24));
+      parts.push(colored(bush(0.55).scale(1, 0.6, 1).translate(p[0] + Math.sin(a) * r, 0.7, p[1] + Math.cos(a) * r), i % 3 ? 0x3a6a34 : 0x6a1e24));
     }
     colliders.push({ x: p[0], z: p[1], w: 5.2, d: 5.2, rot: 0 });
     taken.push([p[0], p[1], 3.2]);
@@ -141,7 +142,7 @@ export function buildKalvin(city: CityData, place: Placement): Kalvin {
     if (!p) continue;
     parts.push(colored(new THREE.CylinderGeometry(0.9, 0.8, 0.7, 14).translate(p[0], 0.35, p[1]), 0xa8a49a));
     parts.push(colored(new THREE.CylinderGeometry(0.06, 0.08, 2.4, 6).translate(p[0], 1.6, p[1]), 0x6a5a48));
-    parts.push(colored(new THREE.IcosahedronGeometry(0.9, 0).translate(p[0], 3.0, p[1]), 0x5a8a3a));
+    parts.push(colored(bush(0.9).translate(p[0], 3.0, p[1]), 0x5a8a3a));
     colliders.push({ x: p[0], z: p[1], w: 1.6, d: 1.6, rot: 0 });
     taken.push([p[0], p[1], 1]);
   }

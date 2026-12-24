@@ -110,6 +110,13 @@ export class WallPen {
     this.poly([[u0, y0, d0], [u1, y0, d0], [u1, y0, e], [u0, y0, e]], [0, -1, 0], s, c);
   }
 
+  /** A bar without its hidden ends: upright (sides left and right) or lying (top and bottom). */
+  bar(u0: number, u1: number, y0: number, y1: number, d0: number, d1: number, s: Surface, c: THREE.Color, upright = true) {
+    this.face(u0, u1, y0, y1, d1, s, c);
+    if (upright) for (const [u, k] of [[u0, -1], [u1, 1]]) this.poly([[u, y0, d0], [u, y0, d1], [u, y1, d1], [u, y1, d0]], [k, 0, 0], s, c);
+    else for (const [y, k] of [[y0, -1], [y1, 1]]) this.poly([[u0, y, d0], [u1, y, d0], [u1, y, d1], [u0, y, d1]], [0, k, 0], s, c);
+  }
+
   /** A moulding: a profile of [d, y] points, bottom to top, drawn along the wall. The mitres
    *  lengthen it with its projection so that it meets its neighbour around a corner. */
   sweep(u0: number, u1: number, profile: readonly Vec2[], s: Surface, c: THREE.Color, m0 = 0, m1 = 0) {

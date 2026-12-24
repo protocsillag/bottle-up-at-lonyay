@@ -69,6 +69,6 @@ export function buildParking(city: CityData, place: Placement, avoid: [number, n
     const matrix = new THREE.Matrix4().makeRotationY(p.rot).scale(new THREE.Vector3(k, k * (0.97 + rnd() * 0.07), k)).setPosition(p.x, -ROAD_DROP, p.z);
     sets[rnd() < 0.6 ? 0 : 1].push({ matrix, color: new THREE.Color(CAR_PAINT[Math.floor(rnd() * CAR_PAINT.length)]) });
   }
-  sets.forEach((items, i) => mesh.add(new Scatter(items, carGeometry(CAR_BODIES[i]), carGeometry(CAR_BODIES[i], true), paintedMaterial, 34).group));
+  sets.forEach((items, i) => mesh.add(new Scatter(items, carGeometry(CAR_BODIES[i]), carGeometry(CAR_BODIES[i], true), paintedMaterial, { near: 34, far: 320 }).group));
   return { mesh, cars };
 }

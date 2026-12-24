@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import type { Building, CityData, Vec2 } from '../cityData';
 import type { Placement } from '../placement';
 import { pointInPolygon } from '../collision';
-import { merge } from '../items/models';
+import { Mesher, WallPen } from '../style/mesher';
+import { PALETTE } from '../style/palette';
+import { surfaceMaterial } from '../style/surface';
+import { Scatter, type Item } from '../style/Scatter';
 import { CharacterModel } from '../../player/CharacterModel';
 import { cosmetic, casualClothes, randomColors } from '../../npc/looks';
 import { hourIn } from '../../state/time';
@@ -91,15 +94,6 @@ export function placeGates(city: CityData, place: Placement, avoid: Vec2[] = [])
   return out;
 }
 
-function colored(g: THREE.BufferGeometry, color: number) {
-  const c = new THREE.Color(color);
-  const n = g.attributes.position.count;
-  const arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
-  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  return g;
-}
-
 /** Gate variants from reference/matyas-utca/: no two gates look the same.
  *  0 carved brown double gate in an arch with a fanlight, a dentil cornice and wreath medallions;
  *  1 brown double gate with oval windows in a stone frame with console brackets and urn finials;
@@ -107,81 +101,119 @@ function colored(g: THREE.BufferGeometry, color: number) {
 export type GateVariant = 0 | 1 | 2;
 const VARIANTS = 3;
 
-/** Surround, dark passage behind, intercom, house-number plate. Local: wall plane z = 0, street side −z. */
+const LOOKS: Record<GateVariant, { wood: string; panel: string; stone: string }> = {
+  0: { wood: '#6b3a1e', panel: '#7f4826', stone: '#e2d8c3' },
+  1: { wood: '#8a4f28', panel: '#9c5d32', stone: '#d9cdb4' },
+  2: { wood: '#235c46', panel: '#2c6d54', stone: '#cfc6b2' },
+};
+const DARK = new THREE.Color('#0d0c0b');
+
+/** Stone portal, fanlight, dark passage, intercom and house number. Local: wall plane z = 0, street side −z.
+ *  Everything stays under the band that runs along the top of the ground floor. */
 function frameGeometry(v: GateVariant) {
-  const p = 0.35;
-  const stone = v === 2 ? 0x8a8f86 : 0xcfc4ad;
-  const parts = [
-    colored(new THREE.BoxGeometry(p, GATE_H + 0.3, 0.2).translate(-GATE_W / 2 - p / 2, (GATE_H + 0.3) / 2, -0.08), stone),
-    colored(new THREE.BoxGeometry(p, GATE_H + 0.3, 0.2).translate(GATE_W / 2 + p / 2, (GATE_H + 0.3) / 2, -0.08), stone),
-    colored(new THREE.BoxGeometry(GATE_W, GATE_H, 0.02).translate(0, GATE_H / 2, 0.02), 0x121212),
-    // House-number plate (small enamel) to the left as seen from the street.
-    colored(new THREE.BoxGeometry(0.22, 0.16, 0.02).translate(GATE_W / 2 + p + 0.3, 2.4, -0.02), 0x2a4a8a),
-    colored(new THREE.BoxGeometry(0.12, 0.08, 0.025).translate(GATE_W / 2 + p + 0.3, 2.4, -0.025), 0xf2f2ee),
-  ];
+  // The pen's outward direction is −z; u runs along +x.
+  const out = new Mesher(), p = new WallPen(out, [0, 0], 1, 0, 0, -1), { wood, stone: st } = LOOKS[v];
+  const stone = new THREE.Color(st), light = stone.clone().multiplyScalar(1.05), w = new THREE.Color(wood), H = GATE_H, W = GATE_W / 2, top = 4.25;
+  p.face(-W, W, 0, H, 0.015, 'soft', DARK);
+  for (const s of [-1, 1]) {
+    const a = s < 0 ? -W - 0.4 : W, b = a + 0.4;
+    p.box(a - 0.04, b + 0.04, 0, 0.5, 0, 0.3, 'stone', stone.clone().multiplyScalar(0.92), 0.03);
+    if (v === 2) p.box(a, b, 0.5, H, 0, 0.24, 'stone', stone, 0.02);
+    else for (let i = 0; i < 6; i++) p.box(a + (i % 2 ? 0.03 : 0), b - (i % 2 ? 0.03 : 0), 0.5 + (i * (H - 0.5)) / 6 + 0.012, 0.5 + ((i + 1) * (H - 0.5)) / 6 - 0.012, 0, i % 2 ? 0.21 : 0.25, 'stone', i % 2 ? stone : light, 0.025);
+    p.box(a - 0.05, b + 0.05, H - 0.16, H, 0, 0.3, 'trim', light, 0.03);
+  }
   if (v === 0) {
-    // Semicircular fanlight above a dentil cornice.
-    parts.push(colored(new THREE.BoxGeometry(GATE_W + 0.2, 0.3, 0.2).translate(0, GATE_H + 0.15, -0.1), 0x4a3020));
-    for (let i = 0; i < 10; i++) parts.push(colored(new THREE.BoxGeometry(0.08, 0.08, 0.06).translate(-GATE_W / 2 + 0.12 + i * 0.24, GATE_H + 0.02, -0.22), 0x3a2416));
-    parts.push(colored(new THREE.CircleGeometry(GATE_W / 2, 16, 0, Math.PI).translate(0, GATE_H + 0.3, -0.01).rotateY(Math.PI).translate(0, 0, 0), 0x2a3440));
-    parts.push(colored(new THREE.TorusGeometry(GATE_W / 2 + 0.15, 0.18, 4, 16, Math.PI).translate(0, GATE_H + 0.3, -0.08), stone));
-  } else if (v === 1) {
-    parts.push(colored(new THREE.BoxGeometry(GATE_W + 1.0, 0.35, 0.36).translate(0, GATE_H + 0.25, -0.16), stone));
-    for (const sx of [-1, 1]) {
-      parts.push(colored(new THREE.BoxGeometry(0.3, 0.5, 0.3).translate(sx * (GATE_W / 2 + 0.2), GATE_H - 0.1, -0.2), stone)); // console brackets
-      parts.push(colored(new THREE.SphereGeometry(0.2, 8, 6).scale(1, 1.4, 1).translate(sx * (GATE_W / 2 + 0.3), GATE_H + 0.75, -0.16), stone)); // urns
+    // Flattened fanlight with wooden rays inside a stone arch.
+    const R = 1.62, cy = top - 0.22 - R, half = Math.asin(W / R), n = 14, at = (a: number, r: number, d: number) => [Math.sin(a) * r, cy + Math.cos(a) * r, d] as const;
+    for (let i = 0; i < n; i++) {
+      const A = -half + (2 * half * i) / n, B = -half + (2 * half * (i + 1)) / n, M = (A + B) / 2;
+      p.poly([[Math.sin(A) * R, H, 0.05], [Math.sin(B) * R, H, 0.05], at(B, R, 0.05), at(A, R, 0.05)], [0, 0, 1], 'glass', PALETTE.glass[0]);
+      p.poly([at(A, R, 0.22), at(B, R, 0.22), at(B, R + 0.22, 0.22), at(A, R + 0.22, 0.22)], [0, 0, 1], 'stone', i % 2 ? stone : light);
+      p.poly([at(A, R, 0), at(B, R, 0), at(B, R, 0.22), at(A, R, 0.22)], [-Math.sin(M), -Math.cos(M), 0], 'stone', stone, [0.5, 0.5, 0.9, 0.9]);
+      p.poly([at(A, R + 0.22, 0), at(B, R + 0.22, 0), at(B, R + 0.22, 0.22), at(A, R + 0.22, 0.22)], [Math.sin(M), Math.cos(M), 0], 'stone', stone);
     }
-    parts.push(colored(new THREE.BoxGeometry(GATE_W - 0.2, 0.6, 0.02).translate(0, GATE_H + 0.95, 0.0), 0x2a3440)); // glazed transom
+    for (const u of [-0.8, -0.4, 0, 0.4, 0.8]) p.box(u - 0.025, u + 0.025, H, cy + Math.sqrt(R * R - u * u), 0.05, 0.1, 'wood', w);
+    p.box(-0.16, 0.16, top - 0.34, top + 0.02, 0, 0.34, 'trim', light, 0.04);
   } else {
-    parts.push(colored(new THREE.BoxGeometry(GATE_W + 2 * p, 0.3, 0.24).translate(0, GATE_H + 0.15, -0.1), stone));
-    parts.push(colored(new THREE.BoxGeometry(GATE_W - 0.1, 0.55, 0.02).translate(0, GATE_H + 0.6, 0.0), 0x2a3440));
-    parts.push(colored(new THREE.BoxGeometry(0.2, 0.12, 0.1).translate(0, GATE_H + 1.0, -0.08), 0xd8d8d0)); // security light
+    // Glazed transom under a straight entablature on consoles.
+    p.face(-W, W, H, 3.86, 0.05, 'glass', PALETTE.glass[0]);
+    for (const u of [-0.6, 0, 0.6]) p.box(u - 0.03, u + 0.03, H, 3.86, 0.05, 0.12, 'wood', w);
+    for (const s of [-1, 1]) {
+      p.box(s * (W + 0.2) - 0.2, s * (W + 0.2) + 0.2, H, 3.86, 0, 0.22, 'stone', stone, 0.02);
+      if (v === 1) p.sweep(s * (W + 0.2) - 0.13, s * (W + 0.2) + 0.13, [[0.2, 3.3], [0.3, 3.4], [0.32, 3.6], [0.44, 3.86], [0, 3.86]], 'trim', light);
+    }
+    p.sweep(-W - 0.5, W + 0.5, [[0, 3.86], [0.24, 3.88], [0.24, 4.04], [0.4, 4.14], [0.46, 4.17], [0.46, top], [0, top + 0.04]], 'trim', light);
+    if (v === 2) p.box(-0.1, 0.1, 3.7, 3.82, 0.1, 0.2, 'lamp', new THREE.Color('#fff3d8'), 0.02); // porch light
   }
-  // Intercom to the right of the gate (as seen from the street): brass box, or a modern keypad.
-  const ix = -(GATE_W / 2 + p + 0.25);
-  if (v === 2) {
-    parts.push(colored(new THREE.BoxGeometry(0.22, 0.42, 0.04).translate(ix, 1.35, -0.03), 0x9aa0a6));
-    for (let i = 0; i < 6; i++) parts.push(colored(new THREE.BoxGeometry(0.16, 0.035, 0.01).translate(ix, 1.48 - i * 0.05, -0.055), 0xf2f2ee));
-  } else {
-    parts.push(colored(new THREE.BoxGeometry(0.2, 0.34, 0.05).translate(ix, 1.35, -0.03), 0xb59a5a));
-    parts.push(colored(new THREE.BoxGeometry(0.14, 0.2, 0.02).translate(ix, 1.38, -0.06), 0x2b2b2b));
-  }
-  return merge(parts);
+  // The wooden beam above the leaves, with a row of dentils.
+  p.box(-W, W, H - 0.02, H + 0.12, 0.02, 0.2, 'wood', w, 0.03);
+  for (let i = 0; i < 15; i++) p.box(-W + 0.05 + i * 0.158, -W + 0.13 + i * 0.158, H - 0.08, H - 0.02, 0.1, 0.17, 'wood', w);
+  // Enamel house number, on the left as seen from the street.
+  p.box(W + 0.56, W + 0.8, 2.3, 2.47, 0.08, 0.115, 'gloss', new THREE.Color('#1d4a9a'), 0.008);
+  p.box(W + 0.61, W + 0.75, 2.34, 2.43, 0.11, 0.118, 'gloss', new THREE.Color('#f2f2ee'));
+  // Intercom on the right: a brass plate, or a modern keypad.
+  const i0 = -W - 0.78;
+  p.box(i0, i0 + 0.22, 1.14, 1.56, 0.08, 0.13, v === 2 ? 'iron' : 'brass', new THREE.Color(v === 2 ? '#a4abb0' : '#c49a45'), 0.012);
+  for (let i = 0; i < 5; i++) p.box(i0 + 0.03, i0 + 0.19, 1.2 + i * 0.05, 1.23 + i * 0.05, 0.13, 0.137, 'soft', new THREE.Color('#f2f2ee'));
+  p.box(i0 + 0.04, i0 + 0.18, 1.46, 1.52, 0.13, 0.134, 'soft', new THREE.Color('#1c1c1c'));
+  return out.geometry();
 }
 
-/** One gate leaf with the hinge at the origin, spanning +x. */
+/** The portal from further off: posts, lintel and the dark or glazed opening. */
+function farFrameGeometry(v: GateVariant) {
+  const out = new Mesher(), p = new WallPen(out, [0, 0], 1, 0, 0, -1), stone = new THREE.Color(LOOKS[v].stone), H = GATE_H, W = GATE_W / 2;
+  p.face(-W, W, 0, H, 0.015, 'soft', DARK);
+  p.face(-W, W, H, 3.95, 0.05, 'glass', PALETTE.glass[0]);
+  for (const s of [-1, 1]) p.box(s * (W + 0.2) - 0.2, s * (W + 0.2) + 0.2, 0, 3.95, 0, 0.24, 'stone', stone);
+  p.box(-W - 0.4, W + 0.4, 3.9, 4.25, 0, 0.32, 'trim', stone);
+  return out.geometry();
+}
+function farLeafGeometry(v: GateVariant) {
+  const out = new Mesher();
+  for (const side of [-1, 1]) new WallPen(out, [0, 0], 1, 0, 0, side).face(0.005, GATE_W / 2 - 0.005, 0.03, GATE_H - 0.04, 0.05, 'wood', new THREE.Color(LOOKS[v].panel));
+  return out.geometry();
+}
+
+/** One gate leaf with the hinge at the origin, spanning +x. Both sides are the same, so turned
+ *  round it is also the opposite leaf. */
 function leafGeometry(v: GateVariant) {
-  const w = GATE_W / 2;
-  const wood = v === 2 ? 0x24402f : v === 0 ? 0x3e281a : 0x5a3a22;
-  const raised = v === 2 ? 0x2f5240 : v === 0 ? 0x4a3020 : 0x6b4529;
-  const parts = [colored(new THREE.BoxGeometry(w, GATE_H, 0.08).translate(w / 2, GATE_H / 2, 0), wood)];
-  if (v === 0) {
-    // Wreath medallion up top, a small window with an iron scroll grille, a lion-head medallion low down.
-    parts.push(colored(new THREE.TorusGeometry(0.22, 0.04, 5, 14).translate(w / 2, 2.9, -0.06), raised));
-    parts.push(colored(new THREE.BoxGeometry(0.42, 0.75, 0.02).translate(w / 2, 1.85, -0.045), 0x1e2830));
-    parts.push(colored(new THREE.TorusGeometry(0.12, 0.02, 4, 10).translate(w / 2, 1.95, -0.06), 0x1b1b1b));
-    parts.push(colored(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 12).rotateX(Math.PI / 2).translate(w / 2, 0.65, -0.06), raised));
-    parts.push(colored(new THREE.SphereGeometry(0.1, 8, 6).translate(w / 2, 0.65, -0.09), 0x2e1e14));
-  } else if (v === 1) {
-    for (const y of [0.8, 2.75]) parts.push(colored(new THREE.BoxGeometry(w * 0.7, 0.8, 0.04).translate(w / 2, y, -0.05), raised));
-    parts.push(colored(new THREE.SphereGeometry(0.22, 12, 8).scale(0.8, 1.2, 0.1).translate(w / 2, 1.8, -0.05), 0x1e2830)); // oval window
-  } else {
-    // Stepped geometric panels.
-    for (const [y, h] of [[0.7, 1.0], [2.0, 1.2], [3.0, 0.5]] as const) {
-      parts.push(colored(new THREE.BoxGeometry(w * 0.75, h, 0.04).translate(w / 2, y, -0.05), raised));
-      parts.push(colored(new THREE.BoxGeometry(w * 0.5, h * 0.6, 0.03).translate(w / 2, y, -0.075), wood));
-    }
+  const out = new Mesher(), w = GATE_W / 2, look = LOOKS[v], wood = new THREE.Color(look.wood), panel = new THREE.Color(look.panel), groove = wood.clone().multiplyScalar(0.7);
+  for (const side of [-1, 1]) {
+    const p = new WallPen(out, [0, 0], 1, 0, 0, side);
+    p.box(0.005, w - 0.005, 0.03, GATE_H - 0.04, 0, 0.04, 'wood', wood, 0.008);
+    const raised = (y0: number, y1: number, inset = 0.14) => {
+      p.box(inset, w - inset, y0, y1, 0.04, 0.062, 'wood', groove, 0.012);
+      p.box(inset + 0.09, w - inset - 0.09, y0 + 0.09, y1 - 0.09, 0.062, 0.1, 'wood', panel, 0.035);
+    };
+    p.box(0.03, w - 0.03, 0.05, 0.3, 0.04, 0.07, 'wood', groove, 0.01);
+    if (v === 0) {
+      raised(0.38, 1.1);
+      p.box(0.24, w - 0.24, 1.28, 2.5, 0.04, 0.05, 'glass', PALETTE.glass[0]);
+      for (let i = 0; i < 6; i++) p.box(0.3 + i * 0.12, 0.316 + i * 0.12, 1.28, 2.5, 0.06, 0.08, 'iron', PALETTE.iron);
+      for (const y of [1.5, 1.89, 2.28]) p.arc(w / 2, y, 0.1, 0.125, 0.07, 0.09, 0, Math.PI * 2, 12, 'iron', PALETTE.iron);
+      for (const [a, b, c, d] of [[0.18, 0.24, 1.22, 2.56], [w - 0.24, w - 0.18, 1.22, 2.56], [0.18, w - 0.18, 1.2, 1.28], [0.18, w - 0.18, 2.5, 2.58]]) p.box(a, b, c, d, 0.04, 0.09, 'wood', panel, 0.012);
+      p.arc(w / 2, 2.95, 0.15, 0.22, 0.04, 0.085, 0, Math.PI * 2, 16, 'wood', panel);
+    } else if (v === 1) {
+      raised(0.38, 1.15);
+      raised(2.45, 3.2);
+      p.box(0.2, w - 0.2, 1.3, 2.3, 0.04, 0.07, 'wood', groove, 0.012);
+      const n = 18, ring = (r: number, d: number, i: number) => { const a = (i / n) * Math.PI * 2; return [w / 2 + Math.cos(a) * 0.24 * r, 1.8 + Math.sin(a) * 0.38 * r, d] as const; };
+      p.poly(Array.from({ length: n }, (_, i) => ring(1, 0.078, i)), [0, 0, 1], 'glass', PALETTE.glass[0]);
+      for (let i = 0; i < n; i++) p.poly([ring(1, 0.1, i), ring(1, 0.1, i + 1), ring(1.25, 0.1, i + 1), ring(1.25, 0.1, i)], [0, 0, 1], 'wood', panel);
+    } else for (const [y0, y1] of [[0.38, 1.15], [1.28, 2.45], [2.58, 3.2]]) raised(y0, y1, 0.12);
+    // Long brass handle and a mail slot.
+    p.box(w - 0.13, w - 0.09, 1.0, 1.32, 0.04, 0.12, 'brass', new THREE.Color('#c49a45'), 0.01);
+    p.box(0.45, 0.75, 1.17, 1.23, 0.04, 0.075, 'brass', new THREE.Color('#c49a45'), 0.008);
   }
-  parts.push(colored(new THREE.BoxGeometry(0.05, 0.25, 0.06).translate(w - 0.12, 1.15, -0.07), v === 0 ? 0xe8e4dc : 0xb59a5a));
-  return merge(parts);
+  return out.geometry();
 }
 
 export class GateSystem {
   readonly group = new THREE.Group();
   readonly gates: Gate[];
-  private leaves: THREE.InstancedMesh[] = [];
-  /** Per gate: its index within its variant's instanced meshes. */
-  private slot: number[] = [];
+  private leaves: Scatter[] = [];
+  /** Per gate: its two leaves. */
+  private leafItems: [Item, Item][] = [];
   private residents: Resident[] = [];
   private pool: CharacterModel[] = [];
   /** Called when a gate clicks shut right in front of the player. */
@@ -190,32 +222,31 @@ export class GateSystem {
   constructor(city: CityData, place: Placement, avoid: Vec2[] = []) {
     this.group.name = 'gates';
     this.gates = placeGates(city, place, avoid).map((g, index) => ({ ...g, index, open: 0, state: 'closed' as GateState, timer: 0, nextExit: 5 + Math.random() * 60, bellCooldown: 0, variant: 0 as GateVariant }));
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    const counts = [0, 0, 0];
-    for (const g of this.gates) { g.variant = (hashId(g.b.id) % VARIANTS) as GateVariant; this.slot[g.index] = counts[g.variant]++; }
-    const frames = ([0, 1, 2] as GateVariant[]).map((v) => new THREE.InstancedMesh(frameGeometry(v), mat, Math.max(1, counts[v])));
-    this.leaves = ([0, 1, 2] as GateVariant[]).map((v) => new THREE.InstancedMesh(leafGeometry(v), leafMat, Math.max(1, counts[v] * 2)));
-    const m = new THREE.Matrix4();
+    const frames: Item[][] = [[], [], []], leaves: Item[][] = [[], [], []];
     for (const g of this.gates) {
-      frames[g.variant].setMatrixAt(this.slot[g.index], m.makeRotationY(g.facing).setPosition(g.x, 0, g.z));
+      g.variant = (hashId(g.b.id) % VARIANTS) as GateVariant;
+      frames[g.variant].push({ matrix: new THREE.Matrix4().makeRotationY(g.facing).setPosition(g.x, 0, g.z) });
+      const pair: [Item, Item] = [{ matrix: new THREE.Matrix4() }, { matrix: new THREE.Matrix4() }];
+      this.leafItems[g.index] = pair;
+      leaves[g.variant].push(...pair);
       this.setLeaves(g);
     }
-    frames.forEach((f, v) => { f.count = counts[v]; f.receiveShadow = true; });
-    this.leaves.forEach((l, v) => { l.count = counts[v] * 2; l.castShadow = true; });
-    this.group.add(...frames, ...this.leaves);
+    for (const v of [0, 1, 2] as GateVariant[]) {
+      const frame = new Scatter(frames[v], frameGeometry(v), farFrameGeometry(v), surfaceMaterial, { near: 40, far: 320, shadows: false });
+      this.leaves[v] = new Scatter(leaves[v], leafGeometry(v), farLeafGeometry(v), surfaceMaterial, { near: 40, far: 320 });
+      this.group.add(frame.group, this.leaves[v].group);
+    }
   }
 
   private setLeaves(g: Gate) {
     const base = new THREE.Matrix4().makeRotationY(g.facing).setPosition(g.x, 0, g.z);
     const a = g.open * 1.45;
-    const l = new THREE.Matrix4().makeTranslation(-GATE_W / 2, 0, -0.06).multiply(new THREE.Matrix4().makeRotationY(a));
-    const r = new THREE.Matrix4().makeTranslation(GATE_W / 2, 0, -0.06).multiply(new THREE.Matrix4().makeRotationY(-a)).multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
-    const leaves = this.leaves[g.variant];
-    const i = this.slot[g.index];
-    leaves.setMatrixAt(i * 2, base.clone().multiply(l));
-    leaves.setMatrixAt(i * 2 + 1, base.clone().multiply(r));
-    leaves.instanceMatrix.needsUpdate = true;
+    const l = new THREE.Matrix4().makeTranslation(-GATE_W / 2, 0, -0.07).multiply(new THREE.Matrix4().makeRotationY(a));
+    const r = new THREE.Matrix4().makeTranslation(GATE_W / 2, 0, -0.07).multiply(new THREE.Matrix4().makeRotationY(Math.PI - a));
+    const [left, right] = this.leafItems[g.index];
+    left.matrix.multiplyMatrices(base, l);
+    right.matrix.multiplyMatrices(base, r);
+    if (this.leaves[g.variant]) this.leaves[g.variant].dirty = true;
   }
 
   reset() {

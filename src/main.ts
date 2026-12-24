@@ -710,7 +710,7 @@ addEventListener('click', (e) => { if ((e.target as HTMLElement).tagName === 'BU
 /** Detailed houses, trees and cars follow the player. */
 function streetDetail(dt: number, x: number, z: number, budget?: number) {
   skyDome.update(dt);
-  updateScatter(x, z);
+  updateScatter(x, z, follow.yaw);
   facades.update(dt, x, z, budget);
 }
 

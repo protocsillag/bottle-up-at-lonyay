@@ -34,7 +34,7 @@ export const PALETTE = {
 export function sunnyWall(color: THREE.Color) {
   const hsl = { h: 0, s: 0, l: 0 };
   color.getHSL(hsl);
-  return new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s * 1.12 + 0.03), Math.min(0.78, hsl.l * 1.03));
+  return new THREE.Color().setHSL(hsl.h, Math.min(0.62, hsl.s * 1.12 + 0.03), Math.min(0.78, hsl.l * 1.03));
 }
 
 export const trimFor = (wall: THREE.Color) => wall.clone().lerp(PALETTE.cream, 0.62);

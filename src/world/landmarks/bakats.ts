@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bush } from '../style/plants';
 import { cutAtKerb } from '../style/ground';
 import type { CityData, Vec2 } from '../cityData';
 import type { Placement } from '../placement';
@@ -223,7 +224,7 @@ export function buildBakats(city: CityData, place: Placement): Bakats {
         for (let i = 0; i < 5; i++) parts.push(colored(new THREE.ConeGeometry(0.35, 1.3, 5).translate(jx + Math.cos(i * 1.3) * 0.7, 0.65, jz + Math.sin(i * 1.3) * 0.7), i % 2 ? 0xc8b878 : 0xa8a060));
       } else if (k % 3 === 1) {
         parts.push(colored(new THREE.CylinderGeometry(0.06, 0.08, 2.6, 6).translate(jx, 1.3, jz), 0x7a6a52));
-        parts.push(colored(new THREE.IcosahedronGeometry(1.0, 0).translate(jx, 3.1, jz), 0x6a9a44));
+        parts.push(colored(bush(1.0).translate(jx, 3.1, jz), 0x6a9a44));
         colliders.push({ x: jx, z: jz, w: 0.3, d: 0.3, rot: 0 });
       }
     }

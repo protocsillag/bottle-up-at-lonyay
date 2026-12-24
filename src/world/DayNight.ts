@@ -28,8 +28,8 @@ const OUT = {
   topDay: c('#2f76cf'), lowDay: c('#bfe0fb'),
   topDusk: c('#4a5fa8'), lowDusk: c('#ffb27d'),
   topNight: c('#050d26'), lowNight: c('#16264a'),
-  hemiDay: c('#cfe2ff'), hemiNight: c('#5b74b8'), hemiDusk: c('#d9bcd0'),
-  groundDay: c('#c9b18c'), groundNight: c('#1f2233'),
+  hemiDay: c('#cfe2ff'), hemiNight: c('#8c9fd0'), hemiDusk: c('#d9bcd0'),
+  groundDay: c('#c9b18c'), groundNight: c('#4a4a58'),
 };
 
 function smooth(a: number, b: number, x: number) {
@@ -101,7 +101,7 @@ export class DayNight {
     } else this.sun.intensity = 0.9 * night;
     this.hemi.color.copy(OUT.hemiDay).lerp(OUT.hemiNight, night).lerp(OUT.hemiDusk, dusk * 0.6);
     this.hemi.groundColor.copy(OUT.groundDay).lerp(OUT.groundNight, night);
-    this.hemi.intensity = 2.15 - 0.65 * night;
+    this.hemi.intensity = 2.15 - 0.35 * night;
     this.scene.environmentIntensity = 1 - 0.8 * night;
   }
 

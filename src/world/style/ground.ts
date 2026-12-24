@@ -45,12 +45,12 @@ export function groundShader(mat: THREE.MeshLambertMaterial, field: RoadField, k
 const PAVEMENT = /* glsl */`
 if (d < 0.0) discard;
 // Slabs along Lónyay utca's direction, fading out before they shimmer.
-vec2 q = vec2(p.x * 0.307 + p.y * 0.952, -p.x * 0.952 + p.y * 0.307) / vec2(0.9, 0.6);
+vec2 q = vec2(p.x * 0.307 + p.y * 0.952, -p.x * 0.952 + p.y * 0.307) / vec2(0.6, 0.4);
 q.x += mod(floor(q.y), 2.0) * 0.5;
-vec2 e = min(fract(q), 1.0 - fract(q)) * vec2(0.9, 0.6);
+vec2 e = min(fract(q), 1.0 - fract(q)) * vec2(0.6, 0.4);
 float detail = clamp(1.3 - px * 14.0, 0.0, 1.0);
 float joint = 1.0 - smoothstep(0.004, 0.012 + px, min(e.x, e.y));
-diffuseColor.rgb *= 0.96 + 0.07 * mix(0.5, gHash(floor(q)), detail) - joint * 0.16 * detail;
+diffuseColor.rgb *= 0.97 + 0.05 * mix(0.5, gHash(floor(q)), detail) - joint * 0.12 * detail;
 diffuseColor.rgb *= 0.95 + 0.1 * gNoise(p * 0.35);
 // Granite kerb stones.
 float kerbStone = 1.0 - smoothstep(${KERB_WIDTH.toFixed(2)} - 0.005 - px, ${KERB_WIDTH.toFixed(2)} + 0.005 + px, d);

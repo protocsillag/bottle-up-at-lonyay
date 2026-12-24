@@ -49,15 +49,15 @@ function windowUnit(p: WallPen, o: Op, tall: boolean, rnd: Rnd) {
     }
     p.arc(u, y1, w - f, w, d - 0.03, d + 0.03, 0, Math.PI, 12, 'trim', white);
   }
-  if (blind < 0.24) {
+  if (blind < 0.16) {
     const h = (y1 - y0) * (0.25 + 0.6 * rnd()), c = PALETTE.curtain.clone().multiplyScalar(0.8 + 0.2 * rnd());
     p.face(u - w + f, u + w - f, y1 - h, y1, d - 0.012, 'soft', c);
-    for (let y = y1 - h; y < y1; y += 0.075) p.face(u - w + f, u + w - f, y, y + 0.018, d - 0.006, 'soft', c.clone().multiplyScalar(0.62));
+    for (let y = y1 - h; y < y1; y += 0.11) p.face(u - w + f, u + w - f, y, y + 0.018, d - 0.006, 'soft', c.clone().multiplyScalar(0.62));
   } else if (curtain < 0.45) {
     const c = PALETTE.curtain.clone().multiplyScalar(0.72);
     for (const s of [-1, 1]) p.poly([[u + s * w * 0.95, y0 + 0.05, d - 0.02], [u + s * w * 0.62, y0 + 0.05, d - 0.02], [u + s * w * 0.42, y1 - 0.05, d - 0.02], [u + s * w * 0.95, y1 - 0.05, d - 0.02]], [0, 0, 1], 'soft', c);
   }
-  const bar = (a: number, b: number, c: number, e: number, t = 0.035) => p.box(a, b, c, e, d - 0.03, d + t, 'trim', white);
+  const bar = (a: number, b: number, c: number, e: number, t = 0.035) => p.bar(a, b, c, e, d - 0.03, d + t, 'trim', white, e - c > b - a);
   bar(u - w, u - w + f, y0, y1);
   bar(u + w - f, u + w, y0, y1);
   bar(u - w, u + w, y0, y0 + f * 1.3);
@@ -148,8 +148,8 @@ export function* buildWall(out: Mesher, w: Wall, flowers: FlowerSpot[]): Generat
     windowUnit(p, o, type !== 'stone', rnd);
     if (type === 'stone') {
       const c = PALETTE.iron;
-      for (let x = u - half + 0.06; x < u + half; x += 0.125) p.box(x - 0.011, x + 0.011, o.y0, o.y1, -0.07, -0.045, 'iron', c);
-      for (const y of [o.y0 + 0.3, (o.y0 + o.y1) / 2, o.y1 - 0.3]) p.box(u - half, u + half, y - 0.02, y + 0.02, -0.075, -0.04, 'iron', c);
+      for (let x = u - half + 0.06; x < u + half; x += 0.125) p.bar(x - 0.011, x + 0.011, o.y0, o.y1, -0.07, -0.045, 'iron', c);
+      for (const y of [o.y0 + 0.3, (o.y0 + o.y1) / 2, o.y1 - 0.3]) p.bar(u - half, u + half, y - 0.02, y + 0.02, -0.075, -0.04, 'iron', c, false);
       p.box(u - half - 0.12, u + half + 0.12, o.y0 - 0.16, o.y0, 0, 0.17, 'stone', stone[2], 0.03);
       p.box(u - half - 0.1, u + half + 0.1, o.y1, o.y1 + 0.36, 0, 0.1, 'stone', stone[2], 0.03);
     } else if (type === 'arch') {
@@ -215,7 +215,8 @@ function upperBay(p: WallPen, wl: Wall, i: number, f: number, y0: number, y1: nu
   const { bayW: bw, bays: n } = wl, { seed, kind } = wl.style, palace = kind === 3;
   const u = (i + 0.5) * bw, arch = palace || (seed > 0.55 && f === wl.floors - 1), w = Math.min(palace ? 0.85 : 0.62, bw * 0.24), t = 0.15;
   const o: Op = { u, w, y0: y0 + 0.85, y1: Math.min(y0 + 0.85 + (f === 0 ? 2.1 : 1.9) + (palace ? 0.5 : 0) - (arch ? w * 0.7 : 0), y1 - 0.35 - (arch ? w : 0)), arch };
-  const balcony = f === 0 && wl.floorH > 3 && (i * 7 + Math.floor(seed * 97)) % 5 === 0 && i > 0 && i < n - 1;
+  const balcony = f === 0 && wl.floorH > 3 && (i * 7 + Math.floor(seed * 97)) % 5 === 0 && i > 0 && i < n - 1
+    && !wl.blocked.some((b) => b.u1 - b.u0 > 5 && u + 1.6 > b.u0 && u - 1.6 < b.u1); // a shop's neon sign hangs there
   if (balcony) o.y0 = y0 + 0.12;
   cell(p, i * bw, (i + 1) * bw, y0, y1, o, 'plaster', wall);
   windowUnit(p, o, true, rnd);

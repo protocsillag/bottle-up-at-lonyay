@@ -140,7 +140,7 @@ export function buildTrees(spots: Vec2[], scale = 1): THREE.Group {
     const color = new THREE.Color().setHSL(0.18 + hash(`${x}h`) * 0.12, 0.3, 0.78 + hash(`${x}${z}`) * 0.14);
     sets[i % 2].push({ matrix, color });
   });
-  sets.forEach((s, i) => { if (s.length) group.add(new Scatter(s, trees![i][0], trees![i][1], plantMaterial, 38, 420, plantDepth).group); });
+  sets.forEach((s, i) => { if (s.length) group.add(new Scatter(s, trees![i][0], trees![i][1], plantMaterial, { near: 38, far: 420, depth: plantDepth }).group); });
   return group;
 }
 
@@ -164,7 +164,7 @@ export function buildPlanters(at: THREE.Matrix4[]): THREE.Group {
     }
     return cards.geometry(wood);
   };
-  return new Scatter(at.map((matrix) => ({ matrix })), make(190, 0.3, 6), make(40, 0.55, 2), plantMaterial, 40, 260, plantDepth).group;
+  return new Scatter(at.map((matrix) => ({ matrix })), make(190, 0.3, 6), make(40, 0.55, 2), plantMaterial, { near: 40, far: 260, depth: plantDepth }).group;
 }
 
 /** Balcony and window-sill flowers of one house. */
@@ -182,4 +182,15 @@ export function flowerMesh(spots: FlowerSpot[]) {
   const m = new THREE.Mesh(cards.geometry(), plantMaterial);
   m.receiveShadow = true;
   return m;
+}
+
+/** A clipped, slightly lumpy bush of radius r, for props that merge plain coloured shapes. */
+export function bush(r: number) {
+  const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const k = r * (1 + 0.07 * Math.sin(v.x * 9 + v.y * 5) * Math.sin(v.z * 8 - v.y * 7) + 0.04 * Math.sin(v.x * 17 + v.z * 15));
+    p.setXYZ(i, v.x * k, v.y * k, v.z * k);
+  }
+  return g; // the sphere's own normals keep it smooth
 }
